@@ -1,5 +1,5 @@
 // gameOS theme
-// Copyright (C) 2018-2020 Seth Powell 
+// Copyright (C) 2018-2020 Seth Powell
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -15,22 +15,20 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 import QtQuick 2.8
-import QtGraphicalEffects 1.12
 
 Item {
-id: root
+    id: root
 
-    // NOTE: This is technically duplicated from utils.js but importing that file into every delegate causes crashes
+    // Duplicazione intenzionale: importare utils.js in ogni delegate causava crash.
     function steamAppID (gameData) {
-        var str = gameData.assets.boxFront.split("header");
-        return str[0];
+        return String(gameData.assets.boxFront).replace(/header\.jpg(?:[?#].*)?$/i, "").replace(/\/$/, "");
     }
     function steamBoxArt(gameData) {
         return steamAppID(gameData) + '/library_600x900_2x.jpg';
     }
     function boxArt(data) {
         if (data != null) {
-            if (data.assets.boxFront.includes("/header.jpg")) 
+            if (data.assets.boxFront.includes("/header.jpg"))
             return steamBoxArt(data);
             else {
             if (data.assets.boxFront != "")
@@ -50,98 +48,87 @@ id: root
         return "";
     }
 
+    property bool showInactiveTitle: true
+    property var titleViewport
     property bool selected
     Behavior on scale { NumberAnimation { duration: 100 } }
     property var gameData
     property int columns: 6
 
-    scale: selected ? 1.1 : 1
+    scale: selected ? 1 : inactiveArtworkScale
     z: selected ? 10 : 1
 
     signal activate()
     signal highlighted()
 
-    Item 
+    Item
     {
-    id: container
+        id: container
 
         anchors.fill: parent
         anchors.margins: vpx(6)
+        clip: true
         Behavior on opacity { NumberAnimation { duration: 200 } }
-                       
-        Image {
-        id: screenshot
+
+        RoundedArtwork {
+            id: screenshot
             anchors.fill: parent
             anchors.margins: vpx(2)
 
             asynchronous: true
             source: boxArt(gameData)
-            sourceSize { width: root.width; height: root.height }
+            sourceSize: Qt.size(root.width, root.height)
             fillMode: Image.PreserveAspectFit
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
 
             Rectangle {
-            id: favicon
+                id: favicon
 
-                anchors { 
-                    right: parent.right; rightMargin: vpx(7); 
-                    top: parent.top; topMargin: vpx(7) 
+                anchors {
+                    right: parent.right; rightMargin: (parent.width - Math.min(parent.width, parent.paintedWidth)) / 2 + vpx(7);
+                    top: parent.top; topMargin: (parent.height - Math.min(parent.height, parent.paintedHeight)) / 2 + vpx(7)
                 }
                 width: vpx(20)
                 height: width
                 radius: width/2
                 color: theme.accent
-                visible: gameData.favorite
-                Image {
-                    source: "../assets/images/favicon.svg"
+                visible: !!gameData && gameData.favorite
+                ThemedIcon {
+                    tintColor: theme.accentText
+                    iconSource: "../assets/images/favicon.svg"
                     asynchronous: true
                     anchors.fill: parent
-                    anchors.margins: vpx(4)            
+                    anchors.margins: vpx(4)
                 }
             }
         }
 
-        Rectangle {
-        id: regborder
-
-            anchors.fill: parent
-            color: "transparent"
-            border.width: vpx(1)
-            border.color: "white"
-            opacity: 0.1
-            visible: false
-        }
-
-        Rectangle {
-        id: overlay
-        
-            width: screenshot.paintedWidth
-            height: screenshot.paintedHeight
-            anchors.centerIn: screenshot
-            color: screenshot.source == "" ? theme.secondary : "black"
-            opacity: screenshot.source == "" ? 1 : selected ? 0.0 : 0.2
-            visible: false
-        }
-
-        
     }
 
     Loader {
         active: selected
-        anchors.fill: container
+        anchors.centerIn: container
+        width: screenshot.status === Image.Ready ? Math.min(screenshot.width, screenshot.paintedWidth) : screenshot.width
+        height: screenshot.status === Image.Ready ? Math.min(screenshot.height, screenshot.paintedHeight) : screenshot.height
         sourceComponent: border
         asynchronous: true
     }
 
     Component {
-    id: border
+        id: border
 
-        ItemBorder { }
+        ItemBorder {
+            selected: root.selected
+            gameTitle: root.gameData ? root.gameData.title : ""
+            cornerRadius: screenshot.radius
+            titleViewport: root.titleViewport
+            delegateItem: root
+        }
     }
 
     Text {
-    id: title
+        id: title
 
         text: modelData ? modelData.title : ''
         color: theme.text
@@ -161,13 +148,13 @@ id: root
         }
 
         opacity: 0.5
-        visible: settings.AlwaysShowTitles === "Yes" && !selected
+        visible: root.showInactiveTitle && !selected
     }
 
     Text {
-    id: platformname
+        id: platformname
 
-        text: modelData.title
+        text: gameData ? gameData.title : ""
         anchors { fill: parent; margins: vpx(10) }
         color: "white"
         scale: selected ? 1.1 : 1
@@ -186,7 +173,7 @@ id: root
     }
 
     Loader {
-    id: spinnerloader
+        id: spinnerloader
 
         anchors.centerIn: parent
         active: screenshot.status === Image.Loading
@@ -194,8 +181,8 @@ id: root
     }
 
     Component {
-    id: loaderspinner
-    
+        id: loaderspinner
+
         Image {
             source: "../assets/images/loading.png"
             width: vpx(50)
@@ -211,41 +198,13 @@ id: root
         }
     }
 
-    // List specific input
-    Keys.onPressed: {
-        // Accept
+    // Gestione input della lista
+    Keys.onPressed: { noteKeyboardInput();
+        // Conferma
         if (api.keys.isAccept(event) && !event.isAutoRepeat) {
             event.accepted = true;
-            activate();        
+            activate();
         }
     }
 
-    // Mouse/touch functionality
-    /*MouseArea {
-        anchors.fill: parent
-        hoverEnabled: settings.MouseHover == "Yes"
-        onEntered: { sfxNav.play(); highlighted(); }
-        onClicked: {
-            sfxNav.play();
-            activate();
-        }
-    }*/
-    
-    /*// Mouse/touch functionality
-    MouseArea {
-        anchors.fill: parent
-        hoverEnabled: true
-        onEntered: {}
-        onExited: {}
-        onClicked: {
-            if (selected)
-            {
-                activate();
-            }
-            else
-            {
-                currentGameIndex = index
-            }
-        }
-    }*/
 }

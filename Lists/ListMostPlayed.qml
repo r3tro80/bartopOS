@@ -1,5 +1,5 @@
 // gameOS theme
-// Copyright (C) 2018-2020 Seth Powell 
+// Copyright (C) 2018-2020 Seth Powell
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -18,21 +18,27 @@ import QtQuick 2.0
 import SortFilterProxyModel 0.2
 
 Item {
-id: root
+    id: root
 
     readonly property alias games: gamesFiltered
-    function currentGame(index) { return api.allGames.get(mostPlayedGames.mapToSource(index)) }
+    // Accede solo agli indici realmente esposti dal modello finale.
+    function currentGame(index) {
+        if (index < 0 || index >= gamesFiltered.count || !api.allGames)
+            return null;
+        var sourceIndex = mostPlayedGames.mapToSource(gamesFiltered.mapToSource(index));
+        return sourceIndex >= 0 && sourceIndex < api.allGames.count ? api.allGames.get(sourceIndex) : null;
+    }
     property int max: mostPlayedGames.count
 
     SortFilterProxyModel {
-    id: mostPlayedGames
+        id: mostPlayedGames
 
         sourceModel: api.allGames
         sorters: RoleSorter { roleName: "playCount"; sortOrder: Qt.DescendingOrder }
     }
 
     SortFilterProxyModel {
-    id: gamesFiltered
+        id: gamesFiltered
 
         sourceModel: mostPlayedGames
         filters: IndexFilter { maximumIndex: max - 1 }

@@ -1,5 +1,5 @@
 // gameOS theme
-// Copyright (C) 2018-2020 Seth Powell 
+// Copyright (C) 2018-2020 Seth Powell
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -14,9 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-import QtQuick 2.0
-import QtQuick.Layouts 1.11
-import SortFilterProxyModel 0.2
+import QtQuick 2.12
 import QtMultimedia 5.9
 import "VerticalList"
 import "GridView"
@@ -24,87 +22,226 @@ import "Global"
 import "GameDetails"
 import "ShowcaseView"
 import "Settings"
+import "utils.js" as Utils
 
 FocusScope {
-id: root
+    id: root
 
     FontLoader { id: titleFont; source: "assets/fonts/SourceSansPro-Bold.ttf" }
     FontLoader { id: subtitleFont; source: "assets/fonts/OpenSans-Bold.ttf" }
     FontLoader { id: bodyFont; source: "assets/fonts/OpenSans-Semibold.ttf" }
 
-    // Load settings
-    property var settings: {
-        return {
-            PlatformView:                  api.memory.has("Game View") ? api.memory.get("Game View") : "Grid",
-            GridThumbnail:                 api.memory.has("Grid Thumbnail") ? api.memory.get("Grid Thumbnail") : "Dynamic Wide",
-            GridColumns:                   api.memory.has("Number of columns") ? api.memory.get("Number of columns") : "3",
-            GameBackground:                api.memory.has("Game Background") ? api.memory.get("Game Background") : "Screenshot",
-            GameLogo:                      api.memory.has("Game Logo") ? api.memory.get("Game Logo") : "Show",
-            GameRandomBackground:          api.memory.has("Randomize Background") ? api.memory.get("Randomize Background") : "No",
-            GameBlurBackground:            api.memory.has("Blur Background") ? api.memory.get("Blur Background") : "No",
-            VideoPreview:                  api.memory.has("Video preview") ? api.memory.get("Video preview") : "Yes",
-            AllowThumbVideo:               api.memory.has("Allow video thumbnails") ? api.memory.get("Allow video thumbnails") : "Yes",
-            AllowThumbVideoAudio:          api.memory.has("Play video thumbnail audio") ? api.memory.get("Play video thumbnail audio") : "No",
-            HideLogo:                      api.memory.has("Hide logo when thumbnail video plays") ? api.memory.get("Hide logo when thumbnail video plays") : "No",
-            HideButtonHelp:                api.memory.has("Hide button help") ? api.memory.get("Hide button help") : "No",
-            HelpButtonsStyle:              api.memory.has("Help buttons style") ? api.memory.get("Help buttons style") : "Gamepad",
-            ThemeColor:                    api.memory.has("Theme color") ? api.memory.get("Theme color") : "Blue",
-            MouseHover:                    api.memory.has("Enable mouse hover") ? api.memory.get("Enable mouse hover") : "No",
-            AlwaysShowTitles:              api.memory.has("Always show titles") ? api.memory.get("Always show titles") : "No",
-            AnimateHighlight:              api.memory.has("Animate highlight") ? api.memory.get("Animate highlight") : "No",
-            AllowVideoPreviewAudio:        api.memory.has("Video preview audio") ? api.memory.get("Video preview audio") : "No",
-            ShowScanlines:                 api.memory.has("Show scanlines") ? api.memory.get("Show scanlines") : "Yes",
-            DetailsDefault:                api.memory.has("Full details view") ? api.memory.get("Full details view") : "No",
-            ShowcaseColumns:               api.memory.has("Number of games showcased") ? api.memory.get("Number of games showcased") : "15",
-            ShowcaseFeaturedCollection:    api.memory.has("Featured collection") ? api.memory.get("Featured collection") : "Favorites",
-            ShowcaseCollection1:           api.memory.has("Collection 1") ? api.memory.get("Collection 1") : "Recently Played",
-            ShowcaseCollection1_Thumbnail: api.memory.has("Collection 1 - Thumbnail") ? api.memory.get("Collection 1 - Thumbnail") : "Wide",
-            ShowcaseCollection2:           api.memory.has("Collection 2") ? api.memory.get("Collection 2") : "Most Played",
-            ShowcaseCollection2_Thumbnail: api.memory.has("Collection 2 - Thumbnail") ? api.memory.get("Collection 2 - Thumbnail") : "Tall",
-            ShowcaseCollection3:           api.memory.has("Collection 3") ? api.memory.get("Collection 3") : "Top by Publisher",
-            ShowcaseCollection3_Thumbnail: api.memory.has("Collection 3 - Thumbnail") ? api.memory.get("Collection 3 - Thumbnail") : "Wide",
-            ShowcaseCollection4:           api.memory.has("Collection 4") ? api.memory.get("Collection 4") : "Top by Genre",
-            ShowcaseCollection4_Thumbnail: api.memory.has("Collection 4 - Thumbnail") ? api.memory.get("Collection 4 - Thumbnail") : "Tall",
-            ShowcaseCollection5:           api.memory.has("Collection 5") ? api.memory.get("Collection 5") : "None",
-            ShowcaseCollection5_Thumbnail: api.memory.has("Collection 5 - Thumbnail") ? api.memory.get("Collection 5 - Thumbnail") : "Wide",
-            WideRatio:                     api.memory.has("Wide - Ratio") ? api.memory.get("Wide - Ratio") : "0.64",
-            TallRatio:                     api.memory.has("Tall - Ratio") ? api.memory.get("Tall - Ratio") : "0.66"
-            
-        }
+    // Caricamento impostazioni
+    property var settings: readSettings()
+
+    // Le chiavi nuove non sovrascrivono quelle della Beta 12: migrazione al primo salvataggio.
+    function preference(name, fallback) {
+        return api.memory.has(name) ? api.memory.get(name) : fallback;
     }
 
-    // Collections
+    // Migra i colori precedenti senza azzerare le altre preferenze.
+    function beta14ThemeColor() {
+        var old = preference("Theme color", "Blue");
+        var migrated = {Gray: "Blue", Green: "Miami", Red: "Inferno", Yellow: "Amber"};
+        if (migrated.hasOwnProperty(old)) return migrated[old];
+        return ["Blue", "Porcelain", "Amber", "Outrun", "Miami", "Inferno", "Electric"].indexOf(old) >= 0 ? old : "Blue";
+    }
+
+    // Mantiene le preferenze esistenti: Crosshair diventa il nuovo Lightgun.
+    function mousePointerPreference() {
+        var old = preference("Mouse pointer", "Arrow");
+        if (old === "Crosshair") return "Lightgun";
+        return ["Arrow", "Lightgun", "Arcade", "Pixel", "Cartoon"].indexOf(old) >= 0 ? old : "Arrow";
+    }
+
+    // Unica fonte dei default per il tema e i selettori Settings.
+    // Le migrazioni legacy si applicano solo quando esistono davvero le vecchie chiavi.
+    function beta13Preference(name) {
+        if (name === "Theme color") return beta14ThemeColor();
+        if (name === "Mouse pointer") return mousePointerPreference();
+        if (name === "Enable mouse") return preference(name, "Yes") === "Yes" ? "Yes" : "No";
+        if (name === "Settings layout") return preference(name, "Sidebar") === "Tabs" ? "Tabs" : "Sidebar";
+        if (api.memory.has(name)) return api.memory.get(name);
+
+        if ((name === "Hide titles in Home" || name === "Hide titles in Grid View") &&
+                api.memory.has("Always show titles"))
+            return preference("Always show titles", "No") === "Yes" ? "No" : "Yes";
+        if (name === "Game details view" &&
+                (api.memory.has("Full details view") || api.memory.has("Game Logo")))
+            return preference("Full details view", "No") === "Yes" ? "Details" :
+                preference("Game Logo", "Show") === "Text only" ? "Game Title" :
+                preference("Game Logo", "Show") === "Hide" ? "Hide" : "Game Logo";
+        if (name === "Game details background" &&
+                (api.memory.has("Full details view") || api.memory.has("Video preview") ||
+                 api.memory.has("Game Background")))
+            return preference("Full details view", "No") !== "Yes" &&
+                preference("Video preview", "Yes") === "Yes" ? "Video" : preference("Game Background", "Screenshot");
+
+        var defaults = {
+            "Game View": "Grid",
+            "Grid Thumbnail": "Wide",
+            "Number of columns": "4",
+            "Game details background": "Screenshot",
+            "Game details view": "Details",
+            "List density": "Normal",
+            "List width": "40%",
+            "List game view": "Details",
+            "List background": "Screenshot",
+            "List show scanlines": "Yes",
+            "On game select": "Show details",
+            "Home on game select": "Show details",
+            "List show media": "Yes",
+            "Game details show media": "Yes",
+            "Show related games": "Yes",
+            "Allow video thumbnails": "Yes",
+            "Play video thumbnail audio": "No",
+            "Hide logo when thumbnail video plays": "No",
+            "Hide button help": "No",
+            "Help buttons style": "Gamepad",
+            "Hide titles in Home": "No",
+            "Hide titles in Grid View": "No",
+            "Animate highlight": "Yes",
+            "Show launch loading": "Yes",
+            "Video preview audio": "No",
+            "Show scanlines": "Yes",
+            "Number of games showcased": "20",
+            "Collection 1": "Recently Played",
+            "Collection 1 - Thumbnail": "Wide",
+            "Collection 2": "Favorites",
+            "Collection 2 - Thumbnail": "Wide",
+            "Collection 3": "Recommended",
+            "Collection 3 - Thumbnail": "Tall",
+            "Collection 4": "Top by Genre",
+            "Collection 4 - Thumbnail": "Square",
+            "Collection 5": "Top by Publisher",
+            "Collection 5 - Thumbnail": "Square",
+            "Wide - Ratio": "0.64",
+            "Tall - Ratio": "0.66",
+            "Debug mode": "No"
+        };
+        return defaults.hasOwnProperty(name) ? defaults[name] : undefined;
+    }
+
+    function readSettings() {
+        return {
+            PlatformView:                    beta13Preference("Game View"),
+            GridThumbnail:                   beta13Preference("Grid Thumbnail"),
+            GridColumns:                     beta13Preference("Number of columns"),
+            GameBackground:                  beta13Preference("Game details background"),
+            GameDetailsView:                 beta13Preference("Game details view"),
+            ListDensity:                     beta13Preference("List density"),
+            ListWidth:                       beta13Preference("List width"),
+            ListGameView:                    beta13Preference("List game view"),
+            ListBackground:                  beta13Preference("List background"),
+            ListShowScanlines:               beta13Preference("List show scanlines"),
+            GridGameAction:                  beta13Preference("On game select"),
+            HomeGameAction:                  beta13Preference("Home on game select"),
+            ListShowMedia:                   beta13Preference("List show media"),
+            DetailsShowMedia:                beta13Preference("Game details show media"),
+            ShowRelatedGames:                beta13Preference("Show related games"),
+            AllowThumbVideo:                 beta13Preference("Allow video thumbnails"),
+            AllowThumbVideoAudio:            beta13Preference("Play video thumbnail audio"),
+            HideLogo:                        beta13Preference("Hide logo when thumbnail video plays"),
+            HideButtonHelp:                  beta13Preference("Hide button help"),
+            EnableMouse:                     beta13Preference("Enable mouse"),
+            MousePointer:                    beta13Preference("Mouse pointer"),
+            HelpButtonsStyle:                beta13Preference("Help buttons style"),
+            SettingsLayout:                  beta13Preference("Settings layout"),
+            ThemeColor:                      beta13Preference("Theme color"),
+            HideHomeTitles:                  beta13Preference("Hide titles in Home"),
+            HideGridTitles:                  beta13Preference("Hide titles in Grid View"),
+            AnimateHighlight:                beta13Preference("Animate highlight"),
+            ShowLaunchLoading:               beta13Preference("Show launch loading"),
+            AllowVideoPreviewAudio:          beta13Preference("Video preview audio"),
+            ShowScanlines:                   beta13Preference("Show scanlines"),
+            ShowcaseColumns:                 beta13Preference("Number of games showcased"),
+            ShowcaseCollection1:             beta13Preference("Collection 1"),
+            ShowcaseCollection1_Thumbnail:   beta13Preference("Collection 1 - Thumbnail"),
+            ShowcaseCollection2:             beta13Preference("Collection 2"),
+            ShowcaseCollection2_Thumbnail:   beta13Preference("Collection 2 - Thumbnail"),
+            ShowcaseCollection3:             beta13Preference("Collection 3"),
+            ShowcaseCollection3_Thumbnail:   beta13Preference("Collection 3 - Thumbnail"),
+            ShowcaseCollection4:             beta13Preference("Collection 4"),
+            ShowcaseCollection4_Thumbnail:   beta13Preference("Collection 4 - Thumbnail"),
+            ShowcaseCollection5:             beta13Preference("Collection 5"),
+            ShowcaseCollection5_Thumbnail:   beta13Preference("Collection 5 - Thumbnail"),
+            WideRatio:                       beta13Preference("Wide - Ratio"),
+            TallRatio:                       beta13Preference("Tall - Ratio")
+        };
+    }
+
+    // Diagnostica facoltativa, attiva subito dopo la modifica nel menu.
+    property bool debugEnabled: beta13Preference("Debug mode") === "Yes"
+
+    function debugLog(message) {
+        if (debugEnabled) console.warn("[bartopOS] " + message);
+    }
+
+    onStateChanged: debugLog("state=" + state)
+
+    // Collezioni
     property int currentCollectionIndex: 0
     property int currentGameIndex: 0
-    property var currentCollection: api.collections.get(currentCollectionIndex)    
+    property var currentCollection: currentCollectionIndex >= 0 && currentCollectionIndex < api.collections.count ? api.collections.get(currentCollectionIndex) : null
     property var currentGame
 
-    // Stored variables for page navigation
+    // Indici salvati per la navigazione
     property int storedHomePrimaryIndex: 0
     property int storedHomeSecondaryIndex: 0
     property int storedCollectionIndex: 0
     property int storedCollectionGameIndex: 0
+    property bool restoreGridSelection: false
+    property bool restoreHomeSelection: false
+    property string restoreGameIdentity: ""
+    property string restoreFallbackIdentity: ""
+    // Il gioco aperto può appartenere a un'altra piattaforma, senza
+    // alterare il contesto della griglia da cui siamo partiti.
+    property string gameOriginIdentity: ""
+    readonly property int displayedCollectionIndex: state === "gameviewscreen" ?
+        Utils.collectionIndexForGame(currentGame, api.collections, currentCollectionIndex) : currentCollectionIndex
+    property var homeSession: null
+    readonly property var homeSessionIndices: homeSession && api.allGames.count ?
+        Utils.homeSampleIndices(api.allGames, homeSession.recommended, homeSession.hints) : ({})
 
-    // Reset the stored game index when changing collections
-    onCurrentCollectionIndexChanged: storedCollectionGameIndex = 0
+    // Mantiene le scelte casuali per la sessione, anche ricreando Home.
+    function ensureHomeSession() {
+        var limit = Math.min(50, Math.max(1, Number(settings.ShowcaseColumns) || 15));
+        if (!homeSession || homeSession.limit !== limit)
+            homeSession = Utils.createHomeSession(api.allGames, limit, homeSession, Math.random);
+    }
+    onSettingsChanged: {
+        if (settings.EnableMouse !== "Yes" && pointerIdle) { endPointerDrag(); hidePointer(0); }
+        if (homeSession) ensureHomeSession();
+    }
 
-    // Filtering options
+    // Azzera l’indice salvato al cambio di collezione
+    onCurrentCollectionIndexChanged: {
+        storedCollectionGameIndex = 0;
+        currentGameIndex = 0;
+        if (mainContent && mainContent.item && collectionScreen && mainContent.status === Loader.Ready)
+            Qt.callLater(resetActiveCollection);
+    }
+
+    function resetActiveCollection() {
+        if (collectionScreen && mainContent.item && mainContent.item.resetCollection)
+            mainContent.item.resetCollection();
+    }
+
+    // Opzioni di filtraggio
     property bool showFavs: false
     property var sortByFilter: ["title", "genre", "publisher", "rating"]
     property int sortByIndex: 0
     property var orderBy: Qt.AscendingOrder
-    property string searchTerm: ""
-    property bool steam: currentCollection.name === "Steam"
+    property bool steam: !!currentCollection && currentCollection.name === "Steam"
+    // Verifica tutte le collezioni, non soltanto la prima.
     function steamExists() {
-        for (i = 0; i < api.collections.count; i++) {
-            if (api.collections.get(i).name === "Steam") {
-                return true;
-            }
-            return false;
+        for (var i = 0; i < api.collections.count; i++) {
+            if (api.collections.get(i).name === "Steam") return true;
         }
+        return false;
     }
 
-    // Functions for switching currently active collection
+    // Funzioni per filtri e ordinamento
     function toggleFavs() {
         showFavs = !showFavs;
     }
@@ -123,128 +260,225 @@ id: root
             orderBy = Qt.AscendingOrder;
     }
 
-    // Launch the current game
+    // La schermata corrente rimane invariata per il salvataggio in api.memory.
+    property bool launchActive: false
+    property bool launchDispatched: false
+    property var launchTarget: null
+
     function launchGame(game) {
-        if (game !== null) {
-            //if (game.collections.get(0).name === "Steam")
-            //  launchGameScreen();
+        var target = game || currentGame;
+        if (!target || launchActive || directLaunchGuard.running) return;
 
-            saveCurrentState(game);
-            game.launch();
-        } else {
-            //if (currentGame.collections.get(0).name === "Steam")
-            //  launchGameScreen();
+        endPointerDrag();
+        // La dissolvenza del cursore non modifica il timing dell'emulatore.
+        hidePointer(settings.ShowLaunchLoading === "Yes" ? 300 : 0);
+        if (settings.ShowLaunchLoading !== "Yes") {
+            // Evita due invocazioni ravvicinate da tastiera o gamepad.
+            directLaunchGuard.restart();
+            try {
+                debugLog("launch " + target.title);
+                saveCurrentState(target);
+                target.launch();
+            } catch (error) {
+                debugLog("launch error " + error);
+                clearSavedLaunchState();
+            }
+            return;
+        }
 
-            saveCurrentState(currentGame);
-            currentGame.launch();
+        launchTarget = target;
+        launchDispatched = false;
+        launchActive = true;
+        launchOverlay.forceActiveFocus();
+        // Il componente invia il gioco soltanto a dissolvenza completata.
+    }
+
+    function dispatchLaunch() {
+        if (!launchActive || launchDispatched || !launchTarget) return;
+        launchDispatched = true;
+        try {
+            debugLog("launch " + launchTarget.title);
+            saveCurrentState(launchTarget);
+            launchRecovery.restart();
+            launchTarget.launch();
+        } catch (error) {
+            debugLog("launch error " + error);
+            clearSavedLaunchState();
+            dismissLoading();
         }
     }
 
-    // Save current states for returning from game
+    // Non tenta di chiudere MAME: ripristina soltanto il tema se ancora visibile.
+    function dismissLoading() {
+        launchRecovery.stop();
+        launchActive = false;
+        launchDispatched = false;
+        launchTarget = null;
+        focusMainContent();
+    }
+
+    function clearSavedLaunchState() {
+        var keys = ["savedState", "savedGame", "savedCollection", "lastState", "lastGameIndices",
+                    "storedHomePrimaryIndex", "storedHomeSecondaryIndex", "storedCollectionIndex",
+                    "storedCollectionGameIndex", "savedShowFavs", "savedSortByIndex", "savedGameIdentity", "savedCollectionName",
+                    "savedLastGameIdentities", "savedGameOriginIdentity", "savedHomeSession", "To Game"];
+        keys.forEach(function(key) { api.memory.unset(key); });
+    }
+
+    Timer {
+        id: directLaunchGuard
+        interval: 800
+        repeat: false
+    }
+
+    Timer {
+        id: launchRecovery
+        interval: 20000
+        repeat: false
+        // Pegasus ricarica il tema al rientro. Se l'avvio fallisce oppure viene
+        // annullato nel selettore file, evita di lasciare l'overlay bloccato.
+        onTriggered: if (launchActive && Qt.application.state === Qt.ApplicationActive) dismissLoading()
+    }
+
+    // Salva lo stato prima di avviare un gioco
     function saveCurrentState(game) {
         api.memory.set('savedState', root.state);
-        api.memory.set('savedCollection', currentCollectionIndex);
         api.memory.set('lastState', JSON.stringify(lastState));
-        api.memory.set('lastGame', JSON.stringify(lastGame));
+        var all = api.allGames.toVarArray();
         api.memory.set('storedHomePrimaryIndex', storedHomePrimaryIndex);
         api.memory.set('storedHomeSecondaryIndex', storedHomeSecondaryIndex);
         api.memory.set('storedCollectionIndex', currentCollectionIndex);
         api.memory.set('storedCollectionGameIndex', storedCollectionGameIndex);
+        api.memory.set('savedShowFavs', showFavs ? 'Yes' : 'No');
+        api.memory.set('savedSortByIndex', sortByIndex);
 
-        const savedGameIndex = api.allGames.toVarArray().findIndex(g => g === game);
+        const savedGameIndex = all.indexOf(game);
         api.memory.set('savedGame', savedGameIndex);
+        api.memory.set('savedGameIdentity', Utils.gameIdentity(game));
+        api.memory.set('savedCollectionName', currentCollection ? currentCollection.name : "");
+        api.memory.set('savedGameOriginIdentity', gameOriginIdentity);
+        if (homeSession) api.memory.set('savedHomeSession', JSON.stringify(homeSession));
+        debugLog("save game=" + game.title + " allIndex=" + savedGameIndex +
+            " gridIndex=" + storedCollectionGameIndex);
 
         api.memory.set('To Game', 'True');
     }
 
-    // Handle loading settings when returning from a game
+    // Caricamento dello stato al ritorno dal gioco
     property bool fromGame: api.memory.has('To Game');
+    // Ripristina la navigazione validando i dati, anche dopo cambi di libreria.
     function returnedFromGame() {
-        lastState                   = JSON.parse(api.memory.get('lastState'));
-        lastGame                    = JSON.parse(api.memory.get('lastGame'));
-        currentCollectionIndex      = api.memory.get('savedCollection');
-        storedHomePrimaryIndex      = api.memory.get('storedHomePrimaryIndex');
-        storedHomeSecondaryIndex    = api.memory.get('storedHomeSecondaryIndex');
-        currentCollectionIndex      = api.memory.get('storedCollectionIndex');
-        storedCollectionGameIndex   = api.memory.get('storedCollectionGameIndex');
-
-        currentGame                 = api.allGames.get(api.memory.get('savedGame'));
-        root.state                  = api.memory.get('savedState');
-
-        // Remove these from memory so as to not clog it up
-        api.memory.unset('savedState');
-        api.memory.unset('savedGame');
-        api.memory.unset('lastState');
-        api.memory.unset('lastGame');
-        api.memory.unset('storedHomePrimaryIndex');
-        api.memory.unset('storedHomeSecondaryIndex');
-        api.memory.unset('storedCollectionIndex');
-        api.memory.unset('storedCollectionGameIndex');
-
-        // Remove this one so we only have it when we come back from the game and not at Pegasus launch
-        api.memory.unset('To Game');
+        try {
+            var history = JSON.parse(api.memory.get("lastState") || "[]");
+            var validStates = ["showcasescreen", "softwaregridscreen", "softwarescreen",
+                               "gameviewscreen", "settingsscreen"];
+            lastState = Array.isArray(history) ? history.filter(function(value) {
+                return validStates.indexOf(value) >= 0;
+            }) : [];
+            // Le vecchie catene di suggerimenti non devono sopravvivere.
+            if (api.memory.get("savedState") === "gameviewscreen")
+                lastState = lastState.filter(function(value) { return value !== "gameviewscreen"; });
+            gameOriginIdentity = String(api.memory.get("savedGameOriginIdentity") || "");
+            var savedCollection = api.memory.has("storedCollectionIndex") ?
+                        api.memory.get("storedCollectionIndex") : api.memory.get("savedCollection");
+            var collectionIndex = Math.max(0, Math.min(Number(savedCollection) || 0, api.collections.count - 1));
+            var collectionName = api.memory.get("savedCollectionName");
+            if (collectionName) {
+                for (var c = 0; c < api.collections.count; c++) {
+                    if (api.collections.get(c).name === collectionName) {
+                        collectionIndex = c;
+                        break;
+                    }
+                }
+            }
+            currentCollectionIndex = collectionIndex;
+            storedHomePrimaryIndex = Math.max(0, Number(api.memory.get("storedHomePrimaryIndex")) || 0);
+            storedHomeSecondaryIndex = Math.max(0, Number(api.memory.get("storedHomeSecondaryIndex")) || 0);
+            storedCollectionGameIndex = Math.max(0, Number(api.memory.get("storedCollectionGameIndex")) || 0);
+            var index = Number(api.memory.get("savedGame"));
+            restoreGameIdentity = String(api.memory.get("savedGameIdentity") || "");
+            restoreFallbackIdentity = "";
+            if (restoreGameIdentity)
+                index = Utils.findGameIndex(api.allGames.count, function(i) {
+                    return api.allGames.get(i);
+                }, restoreGameIdentity, index);
+            currentGame = index >= 0 && index < api.allGames.count ? api.allGames.get(index) : null;
+            debugLog("restore game=" + (currentGame ? currentGame.title : "not found") +
+                " allIndex=" + index + " savedGridIndex=" + storedCollectionGameIndex);
+            // Il campione resta valido se l'ordine generale cambia.
+            var session = JSON.parse(api.memory.get("savedHomeSession") || "null");
+            if (session && Array.isArray(session.recommended) &&
+                typeof session.publisher === "string" && typeof session.genre === "string")
+                homeSession = session;
+            // Il medesimo indice deve riferirsi allo stesso modello filtrato e ordinato.
+            showFavs = api.memory.get("savedShowFavs") === "Yes";
+            sortByIndex = Math.max(0, Math.min(Number(api.memory.get("savedSortByIndex")) || 0,
+                sortByFilter.length - 1));
+            orderBy = sortByIndex === 3 ? Qt.DescendingOrder : Qt.AscendingOrder;
+            var saved = api.memory.get("savedState");
+            restoreGridSelection = saved === "softwaregridscreen" || saved === "softwarescreen";
+            restoreHomeSelection = saved === "showcasescreen";
+            root.state = validStates.indexOf(saved) >= 0 && (saved !== "gameviewscreen" || currentGame) ? saved : "showcasescreen";
+        } catch (error) {
+            debugLog("restore error " + error);
+            lastState = [];
+            root.state = "showcasescreen";
+        } finally {
+            var keys = ["savedState", "savedGame", "savedCollection", "lastState", "lastGame", "lastGameIndices",
+                        "storedHomePrimaryIndex", "storedHomeSecondaryIndex", "storedCollectionIndex",
+                        "storedCollectionGameIndex", "savedShowFavs", "savedSortByIndex", "savedGameIdentity", "savedCollectionName",
+                        "savedLastGameIdentities", "savedGameOriginIdentity", "savedHomeSession", "To Game"];
+            keys.forEach(function(key) { api.memory.unset(key); });
+        }
     }
 
-    // Theme settings
+    // Palette coordinate: Blue conserva esattamente i colori originali.
     property var theme: {
-        var background =        "#1d253d";
-        var secondary =         "#181f33";
-        var text =              "#ececec";
-        var gradientstart =     "#001d253d";
-        var gradientend =       "#fa1d253d";
-
-        if (settings.ThemeColor === "Blue") {
-            background =        "#1d253d";
-            secondary =         "#181f33";
-            text =              "#ececec";
-            gradientstart =     "#001d253d";
-            gradientend =       "#fa1d253d";
-        }
-        else if (settings.ThemeColor === "Gray") {
-            background =        "#606060";
-            secondary =         "#4c4c4c";
-            text =              "#ececec";
-            gradientstart =     "#00606060";
-            gradientend =       "#fa606060";
-        }
-        else if (settings.ThemeColor === "Green") {
-            background =        "#3e6b4f";
-            secondary =         "#365e45";
-            text =              "#ececec";
-            gradientstart =     "#003e6b4f";
-            gradientend =       "#fa3e6b4f";
-        }
-        else if (settings.ThemeColor === "Red") {
-            background =        "#873036";
-            secondary =         "#772b32";
-            text =              "#ececec";
-            gradientstart =     "#00873036";
-            gradientend =       "#fa873036";
-		}
-        else if (settings.ThemeColor === "Yellow") {
-            background =        "#a87e00";
-            secondary =         "#9b7700";
-            text =              "#ececec";
-            gradientstart =     "#00a87e00";
-            gradientend =       "#faa87e00";
-        }
+        var palettes = {
+            Blue:     ["#1d253d", "#181f33", "#000000", "#e58200", "#ececec"],
+            Porcelain: ["#FFFFFF", "#F5F5F6", "#E9EAEC", "#30343A", "#454950"],
+            Amber:    ["#382F21", "#4B3D29", "#151009", "#F3BD50", "#FFF5DE"],
+            Outrun:   ["#54244B", "#793052", "#140B2B", "#FF8533", "#FFF2ED"],
+            Miami:    ["#07505D", "#116A76", "#08202E", "#FF647D", "#E8FFFF"],
+            Inferno:  ["#511E19", "#79342A", "#200909", "#FFB629", "#FFF1E4"],
+            Electric: ["#25205F", "#3D3695", "#0D0929", "#D4FF28", "#F1F0FF"]
+        };
+        var colors = palettes[settings.ThemeColor] || palettes.Blue;
+        var light = settings.ThemeColor === "Porcelain";
+        // Il focus ha una palette propria, indipendente dall'Accent.
+        var focusColors = {Blue: "#FFFFFF", Porcelain: "#0078D4",
+            Amber: "#FFFFFF", Outrun: "#FFFFFF", Miami: "#FFFFFF",
+            Inferno: "#FFFFFF", Electric: "#FFFFFF"};
+        var focusColor = focusColors[settings.ThemeColor] || focusColors.Blue;
         return {
-            main:           background,
-            secondary:      secondary,
-            accent:         "#e58200",
-            highlight:      "#e58200",
-            text:           text,
-            button:         "#e58200",
-            gradientstart:  gradientstart,
-            gradientend:    gradientend
-        }
+            main: colors[0],
+            secondary: colors[1],
+            bottom: colors[2],
+            accent: colors[3],
+            highlight: colors[3],
+            button: colors[3],
+            text: colors[4],
+            accentText: light ? "#FFFFFF" : settings.ThemeColor === "Blue" ? colors[4] : "#151515",
+            light: light,
+            focusBorder: focusColor,
+            titleBackground: focusColor,
+            titleText: light ? "#FFFFFF" : "#000000",
+            mediaBorder: light ? "#202328" : "#FFFFFF",
+            footer: light ? colors[2] : "#000000",
+            toggleOff: light ? "#B7BBC0" : "#666b76",
+            toggleOffText: light ? "#30343A" : "#FFFFFF",
+            gradientstart: "#00" + colors[0].substring(1),
+            gradientend: "#fa" + colors[0].substring(1)
+        };
     }
 
     property real globalMargin: vpx(30)
-    property real helpMargin: buttonbar.height
+    property real helpMargin: settings.HideButtonHelp === "No" ? buttonbar.height : 0
+    // Altezza immutabile rispetto al focus; le viste tengono libera questa zona.
+    readonly property real helpFadeHeight: Math.min(height, vpx(260))
     property int transitionTime: 100
 
-    // State settings
+    // Stati delle schermate
     states: [
         State {
             name: "softwarescreen";
@@ -260,198 +494,270 @@ id: root
         },
         State {
             name: "settingsscreen";
-        },
-        State {
-            name: "launchgamescreen";
         }
     ]
 
     property var lastState: []
-    property var lastGame: []
 
-    // Screen switching functions
-    function softwareScreen() {
-        sfxAccept.play();
-        lastState.push(state);
-        searchTerm = "";
-        switch(settings.PlatformView) {
-            case "Grid":
-                root.state = "softwaregridscreen";
-                break;
-            default:
-                root.state = "softwarescreen";
+    readonly property real inactiveArtworkScale: 0.95
+    readonly property bool collectionScreen: state === "softwaregridscreen" || state === "softwarescreen"
+    readonly property bool mainScreen: state === "showcasescreen" || collectionScreen ||
+                                       state === "gameviewscreen" || state === "settingsscreen"
+    readonly property bool platformVisible: mainScreen && !launchActive
+
+    // La barra rimane viva tra Home e piattaforme; solo il contenuto viene ricreato.
+    property bool focusBarOnLoad: true
+
+    function focusPlatformBar() {
+        if (!platformVisible) return;
+        focusBarOnLoad = true;
+        platformBar.focusCurrent();
+    }
+
+    // Indietro dai contenuti non cambia pagina né collezione.
+    // Le impostazioni salvate vengono applicate prima di restituire il focus.
+    function backToPlatformBar() {
+        if (!platformVisible) return;
+        sfxBack.play();
+        if (state === "settingsscreen") settings = readSettings();
+        focusPlatformBar();
+    }
+
+    function focusMainContent() {
+        if (!mainScreen || launchActive) return;
+        focusBarOnLoad = false;
+        if (mainContent.status === Loader.Ready && mainContent.item) {
+            mainContent.forceActiveFocus();
+            if (mainContent.item.activateContent) mainContent.item.activateContent();
         }
     }
 
-    function showcaseScreen() {
+    function openPlatform(index) {
+        if (launchActive || index < 0 || index >= api.collections.count) return;
         sfxAccept.play();
-        lastState.push(state);
+        if (state === "settingsscreen") settings = readSettings();
+        // La conferma cambia il modello, non la zona di navigazione.
+        var fromDetails = state === "gameviewscreen" && index === displayedCollectionIndex;
+        var selectedIdentity = fromDetails ? Utils.gameIdentity(currentGame) : "";
+        focusBarOnLoad = true;
+        if (!collectionScreen) {
+            lastState = ["showcasescreen"];
+        }
+        currentCollectionIndex = index;
+        var target = settings.PlatformView === "Grid" ? "softwaregridscreen" : "softwarescreen";
+        restoreGridSelection = fromDetails;
+        restoreGameIdentity = selectedIdentity;
+        restoreFallbackIdentity = "";
+        gameOriginIdentity = "";
+        if (state !== target) root.state = target;
+        focusPlatformBar();
+    }
+
+    function showcaseScreen() {
+        if (launchActive) return;
+        if (state === "settingsscreen") settings = readSettings();
+        sfxAccept.play();
+        lastState = [];
+        focusBarOnLoad = true;
+        gameOriginIdentity = "";
         root.state = "showcasescreen";
+        focusPlatformBar();
     }
 
     function gameDetails(game) {
+        if (!game || launchActive) return;
+        focusBarOnLoad = false;
         sfxAccept.play();
-        // As long as there is a state history, save the last game
-        if (lastState.length != 0)
-            lastGame.push(currentGame);
-
-        // Push the new game
-        if (game !== null)
-            currentGame = game;
-
-        // Save the state before pushing the new one
+        // I suggerimenti sostituiscono la scheda, non aggiungono un livello.
+        if (state === "gameviewscreen") {
+            if (currentGame === game && mainContent.item && mainContent.item.reset)
+                mainContent.item.reset();
+            else currentGame = game;
+            return;
+        }
+        gameOriginIdentity = Utils.gameIdentity(game);
+        currentGame = game;
         lastState.push(state);
         root.state = "gameviewscreen";
     }
 
+    // SU dal primo gruppo azioni rende effettiva la piattaforma mostrata.
+    // La semplice selezione di un suggerimento invece non cambia origine.
+    function focusGamePlatformBar() {
+        if (state === "gameviewscreen" && displayedCollectionIndex >= 0 &&
+                displayedCollectionIndex < api.collections.count) {
+            var target = settings.PlatformView === "Grid" ? "softwaregridscreen" : "softwarescreen";
+            var origin = lastState.length ? lastState[lastState.length - 1] : "";
+            if (currentCollectionIndex !== displayedCollectionIndex || origin === "showcasescreen") {
+                currentCollectionIndex = displayedCollectionIndex;
+                gameOriginIdentity = Utils.gameIdentity(currentGame);
+                lastState = ["showcasescreen", target];
+            }
+        }
+        focusPlatformBar();
+    }
+
     function settingsScreen() {
+        if (launchActive) return;
+        if (state === "settingsscreen") {
+            focusMainContent();
+            return;
+        }
+        focusBarOnLoad = false;
         sfxAccept.play();
         lastState.push(state);
         root.state = "settingsscreen";
     }
 
-    function launchGameScreen() {
-        sfxAccept.play();
-        lastState.push(state);
-        root.state = "launchgamescreen";
-    }
-
     function previousScreen() {
+        var leaving = state;
         sfxBack.play();
-        if (state == lastState[lastState.length-1])
-            popLastGame();
-
-        state = lastState[lastState.length - 1];
-        lastState.pop();
+        if (state === "settingsscreen") settings = readSettings();
+        var target = lastState.length ? lastState.pop() : "showcasescreen";
+        // Anche la scelta Grid/List effettuata nelle impostazioni vale al ritorno.
+        if (target === "softwarescreen" || target === "softwaregridscreen")
+            target = settings.PlatformView === "Grid" ? "softwaregridscreen" : "softwarescreen";
+        if (leaving === "gameviewscreen") {
+            if (target === "softwaregridscreen" || target === "softwarescreen") {
+                // Il modello filtrato verifica l'identità, poi l'origine.
+                restoreGameIdentity = Utils.gameIdentity(currentGame);
+                restoreFallbackIdentity = gameOriginIdentity;
+                restoreGridSelection = true;
+            } else if (target === "showcasescreen") {
+                restoreGameIdentity = gameOriginIdentity;
+                restoreHomeSelection = storedHomePrimaryIndex > 0;
+            }
+            gameOriginIdentity = "";
+        }
+        focusBarOnLoad = target === "showcasescreen" &&
+                         (leaving !== "gameviewscreen" || storedHomePrimaryIndex === 0);
+        state = target;
+        if (mainScreen && focusBarOnLoad) focusPlatformBar();
     }
 
-    function popLastGame() {
-        if (lastGame.length) {
-            currentGame = lastGame[lastGame.length-1];
-            lastGame.pop();
+    // Imposta la schermata iniziale
+    Component.onCompleted: {
+        root.state = "showcasescreen";
+
+        if (fromGame) {
+            returnedFromGame();
+            focusBarOnLoad = state === "showcasescreen" && storedHomePrimaryIndex === 0;
+        }
+        ensureHomeSession();
+        if (mainScreen && focusBarOnLoad) focusPlatformBar();
+    }
+
+    // Sfondo
+    Rectangle {
+        id: background
+
+        anchors.fill: parent
+        gradient: Gradient {
+                      GradientStop { position: 0.2; color: theme.main }
+                      GradientStop { position: 1.0; color: theme.bottom }
+                  }
+    }
+
+    PlatformBar {
+        id: platformBar
+        anchors.left: parent.left
+        anchors.right: parent.right
+        y: root.mainScreen ? 0 : -height
+        Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.InOutQuad } }
+        visible: root.mainScreen
+        enabled: root.platformVisible
+        compact: root.state !== "showcasescreen"
+        homeActive: root.state === "showcasescreen"
+        settingsActive: root.state === "settingsscreen"
+        detailsActive: root.state === "gameviewscreen"
+        galleryActive: (root.state === "gameviewscreen" || root.state === "softwarescreen") &&
+                       !!mainContent.item && !!mainContent.item.galleryOpen
+        z: 30
+
+        onPlatformAccepted: openPlatform(index)
+        onHomeAccepted: showcaseScreen()
+        // Il menu nativo non è esposto dall'API pubblica del tema.
+        // Il click Home già attiva riporta il focus all'icona; Back hardware apre il menu.
+        onHomePointerAccepted: {
+            if (root.state === "showcasescreen") focusPlatformBar();
+            else showcaseScreen();
+        }
+        // Indietro dalla barra richiude la galleria, se aperta.
+        onBackRequested: {
+            if ((root.state === "gameviewscreen" || root.state === "softwarescreen") &&
+                    mainContent.item && mainContent.item.galleryOpen) {
+                root.focusBarOnLoad = false;
+                mainContent.item.closeMedia();
+            } else if (root.state === "gameviewscreen") {
+                previousScreen();
+            } else if (!platformBar.homeActive || platformBar.cursor !== -1) {
+                showcaseScreen();
+            }
+            // In Home con cursore sull'icona, PlatformBar lascia Back a Pegasus.
+        }
+        onSettingsAccepted: settingsScreen()
+        onContentRequested: focusMainContent()
+    }
+
+    Loader {
+        id: mainContent
+        anchors.top: platformBar.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        active: root.mainScreen
+        visible: active
+        clip: true
+        asynchronous: true
+        sourceComponent: !root.mainScreen ? null :
+                         root.state === "showcasescreen" ? showcaseview :
+                         root.state === "softwaregridscreen" ? gridview :
+                         root.state === "softwarescreen" ? listview :
+                         root.state === "gameviewscreen" ? gameview : settingsview
+
+        onLoaded: {
+            if (!root.mainScreen || root.launchActive) return;
+            if (root.focusBarOnLoad) {
+                // Il caricamento asincrono non deve azzerare il cursore
+                // se nel frattempo l'utente ha continuato a navigare la barra.
+                if (!platformBar.activeFocus) root.focusPlatformBar();
+            } else root.focusMainContent();
         }
     }
 
-    // Set default state to the platform screen
-    Component.onCompleted: { 
-        root.state = "showcasescreen";
-
-        if (fromGame)
-            returnedFromGame();
-    }
-
-    // Background
-    Rectangle {
-    id: background
-        
+    LaunchGame {
+        id: launchOverlay
         anchors.fill: parent
-        //color: theme.main
-        gradient: Gradient {
-                      GradientStop { position: 0.2; color: theme.main }
-                      GradientStop { position: 1.0; color: "#000000" }
-                  }  
-    }
+        active: root.launchActive
+        z: 40
+        onReadyToLaunch: root.dispatchLaunch()
 
-    Loader  {
-    id: showcaseLoader
-
-        focus: (root.state === "showcasescreen")
-        active: opacity !== 0
-        opacity: focus ? 1 : 0
-        Behavior on opacity { PropertyAnimation { duration: transitionTime } }
-
-        anchors.fill: parent
-        sourceComponent: showcaseview
-        asynchronous: true
-    }
-
-    Loader  {
-    id: gridviewloader
-
-        focus: (root.state === "softwaregridscreen")
-        active: opacity !== 0
-        opacity: focus ? 1 : 0
-        Behavior on opacity { PropertyAnimation { duration: transitionTime } }
-
-        anchors.fill: parent
-        sourceComponent: gridview
-        asynchronous: true
-    }
-
-    Loader  {
-    id: listviewloader
-
-        focus: (root.state === "softwarescreen")
-        active: opacity !== 0
-        opacity: focus ? 1 : 0
-        Behavior on opacity { PropertyAnimation { duration: transitionTime } }
-
-        anchors.fill: parent
-        sourceComponent: listview
-        asynchronous: true
-    }
-
-    Loader  {
-    id: gameviewloader
-
-        focus: (root.state === "gameviewscreen")
-        active: opacity !== 0
-        onActiveChanged: if (!active) popLastGame();
-        opacity: focus ? 1 : 0
-        Behavior on opacity { PropertyAnimation { duration: transitionTime } }
-
-        anchors.fill: parent
-        sourceComponent: gameview
-        asynchronous: true
-        //game: currentGame
-    }
-
-    Loader  {
-    id: launchgameloader
-
-        focus: (root.state === "launchgamescreen")
-        active: opacity !== 0
-        opacity: focus ? 1 : 0
-        Behavior on opacity { PropertyAnimation { duration: transitionTime } }
-
-        anchors.fill: parent
-        sourceComponent: launchgameview
-        asynchronous: true
-    }
-
-    Loader  {
-    id: settingsloader
-
-        focus: (root.state === "settingsscreen")
-        active: opacity !== 0
-        opacity: focus ? 1 : 0
-        Behavior on opacity { PropertyAnimation { duration: transitionTime } }
-
-        anchors.fill: parent
-        sourceComponent: settingsview
-        asynchronous: true
+        // Prima del dispatch si può annullare; dopo, attendi il recupero.
+        onCancelRequested: {
+            if (!root.launchDispatched || !launchRecovery.running) root.dismissLoading();
+        }
     }
 
     Component {
-    id: showcaseview
+        id: showcaseview
 
         ShowcaseViewMenu { focus: true }
     }
 
     Component {
-    id: gridview
+        id: gridview
 
         GridViewMenu { focus: true }
     }
 
     Component {
-    id: listview
+        id: listview
 
         SoftwareListMenu { focus: true }
     }
 
     Component {
-    id: gameview
+        id: gameview
 
         GameView {
             focus: true
@@ -460,22 +766,28 @@ id: root
     }
 
     Component {
-    id: launchgameview
-
-        LaunchGame { focus: true }
-    }
-
-    Component {
-    id: settingsview
+        id: settingsview
 
         SettingsScreen { focus: true }
     }
 
-    
-    // Button help
+    // Home e griglia disegnano il gradiente tra i piani dei delegate.
+    // Gli elenchi lo mantengono globale; nei dettagli è dietro i media.
+    HelpFade {
+        id: helpFade
+        visible: root.mainScreen && settings.HideButtonHelp === "No" &&
+                 root.state !== "gameviewscreen" &&
+                 root.state !== "softwaregridscreen" &&
+                 root.state !== "softwarescreen" &&
+                 root.state !== "showcasescreen"
+        z: 10
+    }
+
+    // Barra dei comandi
     property var currentHelpbarModel
     ButtonHelpBar {
-    id: buttonbar
+        id: buttonbar
+        z: 11
 
         height: vpx(50)
         anchors {
@@ -485,8 +797,230 @@ id: root
         visible: settings.HideButtonHelp === "No"
     }
 
+    // Un solo ingresso per il mouse: non interferisce con i tasti né
+    // con la gestione dei video. Le viste mantengono interactive: false.
+    property var pointerTargets: []
+    property var pointerHoverTarget: null
+    property var pointerDragTarget: null
+    property bool pointerGestureHandled: false
+    property real pointerAlpha: 0
+    property real pointerLastX: -1
+    property real pointerLastY: -1
+    NumberAnimation {
+        id: pointerFade
+        target: root
+        property: "pointerAlpha"
+        to: 0
+    }
+
+    // Riserva geometrica riusabile per le barre orizzontali.
+    readonly property real mouseScrollSpace: settings.EnableMouse === "Yes" ? vpx(18) : 0
+
+    Timer {
+        id: pointerIdle
+        interval: 5000
+        repeat: false
+        onTriggered: if (!pointerDragTarget) root.hidePointer(300)
+    }
+
+    function showPointer() {
+        if (settings.EnableMouse !== "Yes" || launchActive) return;
+        pointerFade.stop();
+        pointerAlpha = 1;
+        if (!pointerDragTarget) pointerIdle.restart();
+    }
+
+    function hidePointer(duration) {
+        pointerIdle.stop();
+        pointerHoverTarget = null;
+        pointerFade.stop();
+        if (duration > 0 && pointerAlpha > 0) {
+            pointerFade.from = pointerAlpha;
+            pointerFade.duration = duration;
+            pointerFade.start();
+        } else pointerAlpha = 0;
+    }
+
+    function endPointerDrag() {
+        var target = pointerDragTarget;
+        pointerDragTarget = null;
+        if (target && pointerTargets.indexOf(target) >= 0) target.dragFinished();
+    }
+
+    // Chiamato dagli handler reali di tastiera/gamepad, mai dal click.
+    function noteKeyboardInput() {
+        if (launchActive) return;
+        if (pointerDragTarget) {
+            pointerGestureHandled = true;
+            endPointerDrag();
+        }
+        if (pointerAlpha > 0 && (!pointerFade.running || pointerFade.duration !== 200)) hidePointer(200);
+    }
+
+    // Il passaggio fuori dall'applicazione non riattiva il puntatore al rientro.
+    Connections {
+        target: Qt.application
+        onStateChanged: if (Qt.application.state !== Qt.ApplicationActive) {
+            root.endPointerDrag();
+            root.hidePointer(0);
+        }
+    }
+
+
+    property real pointerWheelRemainder: 0
+
+    function registerPointerTarget(target) {
+        if (pointerTargets.indexOf(target) < 0) pointerTargets.push(target);
+    }
+
+    function unregisterPointerTarget(target) {
+        var index = pointerTargets.indexOf(target);
+        if (pointerHoverTarget === target) pointerHoverTarget = null;
+        if (pointerDragTarget === target) { pointerDragTarget = null; if (pointerAlpha > 0) pointerIdle.restart(); }
+        if (index >= 0) pointerTargets.splice(index, 1);
+    }
+
+    function pointerHit(x, y, kind) {
+        // La guida è sovrapposta ai contenuti: non colpire carte coperte.
+        if (buttonbar.visible && y >= buttonbar.y) return null;
+        if (mainContent.item && mainContent.item.pointerTransition) return null;
+        var best = null;
+        var priority = -1;
+        var gallery = mainContent.item && mainContent.item.galleryOpen;
+        var letterModal = mainContent.item && mainContent.item.letterPickerOpen;
+        for (var i = pointerTargets.length - 1; i >= 0; --i) {
+            var target = pointerTargets[i];
+            if (!target || target.priority <= priority ||
+                    (gallery && (target.priority < 20 || (target.draggable && !target.galleryDragAllowed))) ||
+                    (letterModal && target.priority < 90) ||
+                    (kind === "wheel" && !target.wheelable) ||
+                    (kind === "hover" && !target.hoverable) ||
+                    (kind === "click" && !target.clickable) ||
+                    (kind === "drag" && !target.draggable)) continue;
+            var point = target.mapFromItem(root, x, y);
+            if (point.x < 0 || point.y < 0 || point.x >= target.width || point.y >= target.height) continue;
+            // Rispetta tutti i ritagli della viewport, non solo il delegate.
+            var ancestor = target;
+            var valid = true;
+            while (ancestor && ancestor !== root) {
+                if (!ancestor.visible || !ancestor.enabled || ancestor.opacity === 0) {
+                    valid = false; break;
+                }
+                if (ancestor.clip) {
+                    var p = ancestor.mapFromItem(root, x, y);
+                    if (p.x < 0 || p.y < 0 || p.x >= ancestor.width || p.y >= ancestor.height) {
+                        valid = false; break;
+                    }
+                }
+                ancestor = ancestor.parent;
+            }
+            if (valid) { best = target; priority = target.priority; }
+        }
+        return best;
+    }
+
+    MouseArea {
+        id: pointerBlocker
+        anchors.fill: parent
+        z: 10000
+        focus: false
+        hoverEnabled: true
+        cursorShape: Qt.BlankCursor
+        acceptedButtons: Qt.AllButtons
+        preventStealing: true
+        propagateComposedEvents: false
+        // Il destro viene consumato senza azione. Le barre catturano solo il sinistro.
+        onPressed: {
+            mouse.accepted = true;
+            if (mouse.button !== Qt.LeftButton) return;
+            root.pointerGestureHandled = false;
+            if (settings.EnableMouse !== "Yes" || root.launchActive) return;
+            root.showPointer();
+            var target = root.pointerHit(mouse.x, mouse.y, "drag");
+            // Un pannello modale o un bersaglio sopra la barra ha precedenza.
+            var top = root.pointerHit(mouse.x, mouse.y, "click");
+            if (!target || (top && top.priority > target.priority)) return;
+            root.pointerDragTarget = target;
+            root.pointerGestureHandled = true;
+            pointerIdle.stop();
+            var pt = target.mapFromItem(root, mouse.x, mouse.y);
+            target.dragStarted(pt.x, pt.y);
+        }
+        onReleased: {
+            mouse.accepted = true;
+            if (mouse.button === Qt.LeftButton && root.pointerDragTarget) {
+                root.endPointerDrag();
+                if (pointerBlocker.containsMouse) root.showPointer();
+                else root.hidePointer(0);
+            }
+        }
+        onCanceled: {
+            root.endPointerDrag();
+            root.hidePointer(0);
+        }
+        onExited: if (!root.pointerDragTarget) root.hidePointer(0)
+        onPositionChanged: {
+            // Una variazione di layout non deve riattivare il cursore fermo.
+            if (mouse.x === root.pointerLastX && mouse.y === root.pointerLastY && !root.pointerDragTarget) return;
+            root.pointerLastX = mouse.x;
+            root.pointerLastY = mouse.y;
+            if (settings.EnableMouse !== "Yes" || root.launchActive) return;
+            root.showPointer();
+            if (root.pointerDragTarget) {
+                var pt = root.pointerDragTarget.mapFromItem(root, mouse.x, mouse.y);
+                root.pointerDragTarget.dragMoved(pt.x, pt.y);
+                return;
+            }
+            var target = root.pointerHit(mouse.x, mouse.y, "hover");
+            if (root.pointerHoverTarget !== target) {
+                root.pointerHoverTarget = target;
+                if (target) target.pointed();
+            }
+        }
+        onClicked: {
+            mouse.accepted = true;
+            if (settings.EnableMouse !== "Yes" || root.launchActive ||
+                    mouse.button !== Qt.LeftButton || root.pointerGestureHandled) return;
+            root.showPointer();
+            var target = root.pointerHit(mouse.x, mouse.y, "click");
+            if (target) target.clicked();
+        }
+        onDoubleClicked: mouse.accepted = true
+        onPressAndHold: mouse.accepted = true
+        onWheel: {
+            wheel.accepted = true;
+            if (settings.EnableMouse !== "Yes" || root.launchActive) return;
+            root.showPointer();
+            if (root.pointerDragTarget) return;
+            var target = root.pointerHit(wheel.x, wheel.y, "wheel");
+            if (!target) return;
+            var delta = wheel.angleDelta.y || wheel.angleDelta.x;
+            if (!delta) return;
+            if (root.pointerWheelRemainder * delta < 0) root.pointerWheelRemainder = 0;
+            root.pointerWheelRemainder += delta;
+            var steps = Math.min(5, Math.floor(Math.abs(root.pointerWheelRemainder) / 120));
+            if (!steps) return;
+            var direction = root.pointerWheelRemainder > 0 ? -1 : 1;
+            root.pointerWheelRemainder %= 120;
+            for (var step = 0; step < steps; step++) {
+                if (root.pointerTargets.indexOf(target) < 0) break;
+                target.scrolled(direction);
+            }
+        }
+    }
+
+    PointerCursor {
+        z: 10001
+        visible: settings.EnableMouse === "Yes" && opacity > 0
+        opacity: root.pointerAlpha
+
+        pointerStyle: settings.MousePointer
+        x: pointerBlocker.mouseX - hotspotX
+        y: pointerBlocker.mouseY - hotspotY
+    }
+
     ///////////////////
-    // SOUND EFFECTS //
+    // EFFETTI SONORI //
     ///////////////////
     SoundEffect {
         id: sfxNav
@@ -509,5 +1043,5 @@ id: root
         id: sfxToggle
         source: "assets/sfx/toggle.wav"
     }
-    
+
 }

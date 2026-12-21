@@ -1,5 +1,5 @@
 // gameOS theme
-// Copyright (C) 2018-2020 Seth Powell 
+// Copyright (C) 2018-2020 Seth Powell
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -15,25 +15,22 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 import QtQuick 2.8
-import QtGraphicalEffects 1.12
 
 Item {
-id: root
-    
-    // NOTE: This is technically duplicated from utils.js but importing that file into every delegate causes crashes
+    id: root
+
+    // Duplicazione intenzionale: importare utils.js in ogni delegate causava crash.
     function steamAppID (gameData) {
-        var str = gameData.assets.boxFront.split("header");
-        return str[0];
+        return String(gameData.assets.boxFront).replace(/header\.jpg(?:[?#].*)?$/i, "").replace(/\/$/, "");
     }
 
     function steamLogo(gameData) {
         return steamAppID(gameData) + "/logo.png"
     }
 
-
     function logo(data) {
     if (data != null) {
-        if (data.assets.boxFront.includes("header.jpg")) 
+        if (data.assets.boxFront.includes("header.jpg"))
             return steamLogo(data);
         else {
             if (data.assets.logo != "")
@@ -47,48 +44,28 @@ id: root
     signal highlighted
     signal unhighlighted
 
+    property bool showInactiveTitle: true
+    property var titleViewport
     property bool selected
     property var gameData: modelData
 
-
-    // In order to use the retropie icons here we need to do a little collection specific hack
-    property bool playVideo: gameData ? gameData.assets.videoList.length && (settings.AllowThumbVideo == "Yes") : ""
-    scale: selected ? 1 : 0.95
+    // L'immagine scompare soltanto quando il player ha iniziato a riprodurre.
+    property bool previewPlaying: false
+    scale: selected ? 1 : inactiveArtworkScale
     Behavior on scale { NumberAnimation { duration: 100 } }
     z: selected ? 10 : 1
 
-    onSelectedChanged: {
-        if (selected && playVideo)
-            fadescreenshot.restart();
-        else {
-            fadescreenshot.stop();
-            screenshot.opacity = 1;
-            container.opacity = 1;
-        }
-    }
-
-    // NOTE: Fade out the bg so there is a smooth transition into the video
-    Timer {
-    id: fadescreenshot
-
-        interval: 1200
-        onTriggered: {
-            if (settings.HideLogo == "Yes")
-                container.opacity = 0;
-            else
-                screenshot.opacity = 0;
-        }
-    }
-
-    Item 
+    Item
     {
-    id: container
+        id: container
 
         anchors.fill: parent
+        clip: true
+        opacity: selected && previewPlaying && settings.HideLogo === "Yes" ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: 200 } }
 
-        Image {
-        id: screenshot
+        RoundedArtwork {
+            id: screenshot
 
             anchors.fill: parent
             anchors.margins: vpx(3)
@@ -96,17 +73,19 @@ id: root
             fillMode: Image.PreserveAspectCrop
             sourceSize: Qt.size(screenshot.width, screenshot.height)
             smooth: false
+            opacity: selected && previewPlaying ? 0 : 1
             asynchronous: true
             Behavior on opacity { NumberAnimation { duration: 200 } }
         }
 
         Image {
-        id: favelogo
+            id: favelogo
 
             anchors.fill: parent
             anchors.centerIn: parent
             anchors.margins: root.width/10
-            property var logoImage: (gameData && gameData.collections.get(0).shortName === "retropie") ? gameData.assets.boxFront : (gameData.collections.get(0).shortName === "steam") ? logo(gameData) : gameData.assets.logo
+            property string platform: gameData && gameData.collections.count ? gameData.collections.get(0).shortName : ""
+            property var logoImage: !gameData ? "" : platform === "retropie" ? gameData.assets.boxFront : platform === "steam" ? logo(gameData) : gameData.assets.logo
             source: modelData ? logoImage || "" : ""
             sourceSize: Qt.size(favelogo.width, favelogo.height)
             fillMode: Image.PreserveAspectFit
@@ -118,46 +97,53 @@ id: root
         }
 
         Rectangle {
-        id: overlay
-        
-            anchors.fill: parent
+            id: overlay
+
+            anchors.fill: screenshot
+            radius: screenshot.radius
+            antialiasing: true
             color: screenshot.source == "" ? theme.secondary : "black"
             opacity: screenshot.source == "" ? 1 : selected ? 0.1 : 0.2
         }
-        
-        Rectangle {
-        id: regborder
 
-            anchors.fill: parent
+        Rectangle {
+            id: regborder
+
+            anchors.fill: screenshot
+            radius: screenshot.radius
+            antialiasing: true
             color: "transparent"
-            anchors.rightMargin: 1
-            anchors.leftMargin: 1
-            anchors.bottomMargin: 1
-            anchors.topMargin: 1
             border.width: vpx(1)
             border.color: "white"
             opacity: 0.1
         }
-        
+
     }
 
     Loader {
-    id: borderloader
+        id: borderloader
 
         active: selected
-        anchors.fill: parent
+        anchors.fill: container
+        anchors.margins: vpx(3)
         sourceComponent: border
         asynchronous: true
     }
 
     Component {
-    id: border
+        id: border
 
-        ItemBorder { }
+        ItemBorder {
+            selected: root.selected
+            gameTitle: root.gameData ? root.gameData.title : ""
+            cornerRadius: screenshot.radius
+            titleViewport: root.titleViewport
+            delegateItem: root
+        }
     }
 
     Text {
-    id: title
+        id: title
 
         text: modelData ? modelData.title : ''
         color: theme.text
@@ -178,13 +164,13 @@ id: root
         width: parent.width
 
         opacity: 0.2
-        visible: settings.AlwaysShowTitles === "Yes" && !selected
+        visible: root.showInactiveTitle && !selected
     }
 
     Text {
-    id: platformname
+        id: platformname
 
-        text: modelData.title
+        text: gameData ? gameData.title : ""
         anchors { fill: parent; margins: vpx(10) }
         color: "white"
         scale: selected ? 1.1 : 1
@@ -193,7 +179,7 @@ id: root
         font.family: subtitleFont.name
         font.bold: true
         style: Text.Outline; styleColor: theme.main
-        visible: favelogo.status === Image.Null || favelogo.status === Image.Error
+        visible: !(selected && previewPlaying && settings.HideLogo === "Yes") && (favelogo.status === Image.Null || favelogo.status === Image.Error)
         anchors.centerIn: parent
         elide: Text.ElideRight
         wrapMode: Text.WordWrap
@@ -203,19 +189,20 @@ id: root
     }
 
     Rectangle {
-    id: favicon
+        id: favicon
 
-        anchors { 
-            right: parent.right; rightMargin: vpx(10); 
-            top: parent.top; topMargin: vpx(10) 
+        anchors {
+            right: parent.right; rightMargin: vpx(10);
+            top: parent.top; topMargin: vpx(10)
         }
         width: parent.width / 12
         height: width
         radius: width/2
         color: theme.accent
-        visible: gameData.favorite
-        Image {
-            source: "../assets/images/favicon.svg"
+        visible: !!gameData && gameData.favorite
+        ThemedIcon {
+            tintColor: theme.accentText
+            iconSource: "../assets/images/favicon.svg"
             asynchronous: true
             anchors.fill: parent
             anchors.margins: parent.width / 6
@@ -223,7 +210,7 @@ id: root
     }
 
     Loader {
-    id: spinnerloader
+        id: spinnerloader
 
         anchors.centerIn: parent
         active: screenshot.status === Image.Loading
@@ -231,9 +218,9 @@ id: root
     }
 
     Component {
-    id: loaderspinner
-    
-        Image {        
+        id: loaderspinner
+
+        Image {
             source: "../assets/images/loading.png"
             width: vpx(50)
             height: vpx(50)
@@ -247,25 +234,14 @@ id: root
             }
         }
     }
-    
-    // List specific input
-    Keys.onPressed: {
-        // Accept
+
+    // Gestione input della lista
+    Keys.onPressed: { noteKeyboardInput();
+        // Conferma
         if (api.keys.isAccept(event) && !event.isAutoRepeat) {
             event.accepted = true;
-            activated();        
+            activated();
         }
     }
 
-    // Mouse/touch functionality
-    /*MouseArea {
-        anchors.fill: parent
-        hoverEnabled: settings.MouseHover == "Yes"
-        onEntered: { sfxNav.play(); highlighted(); }
-        onExited: { unhighlighted(); }
-        onClicked: {
-            sfxNav.play();
-            activated();
-        }
-    }*/
 }

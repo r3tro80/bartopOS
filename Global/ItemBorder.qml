@@ -1,5 +1,5 @@
 // gameOS theme
-// Copyright (C) 2018-2020 Seth Powell 
+// Copyright (C) 2018-2020 Seth Powell
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -14,101 +14,60 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-import QtQuick 2.0
-import QtGraphicalEffects 1.0
+import QtQuick 2.7
 
 Item {
-id: root
+    id: root
 
-    Image {
-    id: border
+    property bool selected: false
+    property string gameTitle: ""
+    property var titleViewport
+    property var delegateItem
+    // Il titolo non segue l'animazione del bordo. Ai lati si sposta verso l'interno.
+    function titleOffset(labelWidth, scrollX, delegateX, delegateWidth) {
+        if (!titleViewport || !delegateItem) return 0;
+        var center = root.mapToItem(titleViewport, root.width / 2, 0).x;
+        var margin = vpx(3);
+        return Math.max(margin + labelWidth / 2 - center,
+            Math.min(0, titleViewport.width - margin - labelWidth / 2 - center));
+    }
+    property real cornerRadius: vpx(12)
 
+    FocusOutline {
+        id: selectionOutline
         anchors.fill: parent
-        source: "../assets/images/gradient.png"
-        asynchronous: true
-        visible: false
-        
-        // Highlight animation (ColorOverlay causes graphical glitches on W10)
-        Rectangle {
-            anchors.fill: parent
-            color: "#fff"
-            visible: settings.AnimateHighlight === "Yes"
-            opacity: 0
-            SequentialAnimation on opacity {
-            id: colorAnim
-
-                running: true
-                loops: Animation.Infinite
-                PauseAnimation { duration: 400 }
-                NumberAnimation { to: 1; duration: 200; }
-                NumberAnimation { to: 0; duration: 500; }
-            }
-        }
+        focused: root.selected
+        cornerRadius: root.cornerRadius
     }
 
-    BorderImage {
-    id: mask
-
-        anchors.fill: parent
-        source: "../assets/images/borderimage.gif"
-        border { left: vpx(10); right: vpx(10); top: vpx(10); bottom: vpx(10);}
-        smooth: false
-        visible: false
-        asynchronous: true
-    }
-
-    OpacityMask {
-        anchors.fill: border
-        source: border
-        maskSource: mask
-        visible: selected
-    }
-
+    // Capsula bianca fissa, più larga della copertina quando serve.
     Rectangle {
-    id: titlecontainer
-
-        width: bubbletitle.contentWidth + vpx(20)
-        height: bubbletitle.contentHeight + vpx(8)
-        color: theme.accent
-        anchors {
-            top: border.bottom; topMargin: vpx(-16)
-        }
+        id: titlecontainer
+        width: Math.max(0, Math.min(root.width * 1.30, bubbletitle.implicitWidth + vpx(20),
+            root.titleViewport ? Math.max(0, root.titleViewport.width - vpx(6)) : root.width * 1.30))
+        height: bubbletitle.implicitHeight + vpx(8)
+        color: theme.titleBackground
+        anchors.top: parent.bottom
+        anchors.topMargin: vpx(-16)
         anchors.horizontalCenter: parent.horizontalCenter
-        radius: height/2
-        opacity: selected ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 100 } }
-        visible: opacity !== 0
-
-        Rectangle {
-            anchors.fill: parent
-            color: "#fff"
-            radius: height/2
-            visible: settings.AnimateHighlight === "Yes"
-            opacity: 0
-            SequentialAnimation on opacity {
-            id: bubblecolorAnim
-
-                running: true
-                loops: Animation.Infinite
-                PauseAnimation { duration: 400 }
-                NumberAnimation { to: 1; duration: 200; }
-                NumberAnimation { to: 0; duration: 500; }
-            }
-        }
+        anchors.horizontalCenterOffset: root.titleOffset(width, root.titleViewport ? root.titleViewport.contentX : 0,
+            root.delegateItem ? root.delegateItem.x : 0, root.delegateItem ? root.delegateItem.width : 0)
+        radius: height / 2
+        visible: root.selected && root.gameTitle !== ""
 
         Text {
-        id: bubbletitle
-
-            text: modelData.title
-            color: theme.text
-            font {
-                family: subtitleFont.name
-                pixelSize: vpx(14)
-                bold: true
-            }
+            id: bubbletitle
+            anchors.fill: parent
+            anchors.leftMargin: vpx(10)
+            anchors.rightMargin: vpx(10)
+            text: root.gameTitle
+            color: theme.titleText
+            font.family: subtitleFont.name
+            font.pixelSize: vpx(14)
+            font.bold: true
             elide: Text.ElideRight
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.verticalCenter: parent.verticalCenter
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
         }
     }
 }

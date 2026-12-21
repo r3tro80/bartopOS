@@ -1,5 +1,5 @@
 // gameOS theme
-// Copyright (C) 2018-2020 Seth Powell 
+// Copyright (C) 2018-2020 Seth Powell
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -17,14 +17,12 @@
 import QtQuick 2.0
 import "../utils.js" as Utils
 Image {
-id: root
+    id: root
 
-    property var games
-
-    // This is a workaround that's necessary in order to accurately get the aspect ratio for the boxart
-    // It grabs the first game and bases all the aspect ratios off that
+    // Misura una copertina per ricavare le proporzioni della griglia
+    // Cerca una copertina tra i primi cinque giochi della collezione
     property var fakesource: {
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; currentCollection && i < Math.min(5, currentCollection.games.count); i++)
         {
             var gamesource = currentCollection.games.get(i);
             if (Utils.boxArt(gamesource) !== "")

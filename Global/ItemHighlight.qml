@@ -1,5 +1,5 @@
 // gameOS theme
-// Copyright (C) 2018-2020 Seth Powell 
+// Copyright (C) 2018-2020 Seth Powell
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -16,101 +16,44 @@
 
 import QtQuick 2.8
 import QtGraphicalEffects 1.0
-import QtMultimedia 5.9
 
 Item {
-id: root
+    id: root
 
     property var game
+    property string previewContext: "thumbnail"
     property bool selected
     property bool boxArt
-    property bool playVideo: (settings.AllowThumbVideo === "Yes") && !boxArt
-
-    onGameChanged: {
-        videoPreviewLoader.sourceComponent = undefined;
-        if (playVideo) {
-            videoDelay.restart();
-        }
-    }
-
-    onSelectedChanged: {
-        if (!selected) {
-            videoPreviewLoader.sourceComponent = undefined;
-            videoDelay.stop();
-        }
-    }
-
-    // Timer to show the video
-    Timer {
-    id: videoDelay
-
-        interval: 600
-        onTriggered: {
-            if (game && game.assets.videos.length) {
-                videoPreviewLoader.sourceComponent = videoPreviewWrapper;
-            }
-        }
-    }
-
-    Timer {
-    id: stopvideo
-
-        interval: 1000
-        onTriggered: {
-            videoPreviewLoader.sourceComponent = undefined;
-            videoDelay.stop();
-        }
-    }
-
-    // NOTE: Video Preview
-    Component {
-    id: videoPreviewWrapper
-
-        Video {
-        id: videocomponent
-
-            anchors.fill: parent
-            source: game.assets.videoList.length ? game.assets.videoList[0] : ""
-            fillMode: VideoOutput.PreserveAspectCrop
-            muted: settings.AllowThumbVideoAudio === "No"
-            loops: MediaPlayer.Infinite
-            autoPlay: true
-
-            //onPlaying: videocomponent.seek(5000)
-        }
-
-    }
-
-    DropShadow {
-    id: outershadow
-
-        anchors.fill: videocontainer
-        horizontalOffset: 0
-        verticalOffset: 0
-        radius: 20.0
-        samples: 15
-        color: "#000000"
-        source: videocontainer
-        opacity: selected ? 0.5 : 0
-        Behavior on opacity { NumberAnimation { duration: 100 } }
-        z: -5
-    }
+    property bool playVideo: settings.AllowThumbVideo === "Yes" && !boxArt
+    readonly property bool previewPlaying: preview.ready
 
     Item {
-    id: videocontainer
+        id: videocontainer
 
         anchors.fill: parent
-        anchors.rightMargin: 3
-        anchors.leftMargin: 3
-        anchors.bottomMargin: 3
-        anchors.topMargin: 3
+        anchors.margins: vpx(3)
+        clip: true
 
-        // Video
-        Loader {
-        id: videoPreviewLoader
+        // La maschera è predisposta prima dell'avvio del decoder, non
+        // cambia al primo fotogramma. Stesso raggio delle miniature statiche.
+        layer.enabled: root.selected && root.playVideo && GraphicsInfo.api === GraphicsInfo.OpenGL
+        layer.effect: OpacityMask {
+            maskSource: Rectangle {
+                width: videocontainer.width
+                height: videocontainer.height
+                radius: vpx(12)
+                antialiasing: true
+            }
+        }
 
-            asynchronous: true
-            anchors { fill: parent }
+        PreviewPlayer {
+            id: preview
+            contextLabel: root.previewContext
+            posterSource: game ? game.assets.screenshots[0] || game.assets.background || "" : ""
+            anchors.fill: parent
+            requested: root.selected && root.playVideo
+            mediaSource: game && game.assets.videoList.length ? game.assets.videoList[0] : ""
+            muted: settings.AllowThumbVideoAudio === "No"
         }
     }
 }

@@ -1,5 +1,5 @@
 // gameOS theme
-// Copyright (C) 2018-2020 Seth Powell 
+// Copyright (C) 2018-2020 Seth Powell
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -14,11 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-import QtQuick 2.3
-import QtQuick.Layouts 1.11
-import SortFilterProxyModel 0.2
-import QtGraphicalEffects 1.0
-import QtMultimedia 5.9
+import QtQuick 2.7
 import QtQml.Models 2.10
 import "../Global"
 import "../GridView"
@@ -26,19 +22,18 @@ import "../Lists"
 import "../utils.js" as Utils
 
 FocusScope {
-id: root
+    id: root
 
-    // Pull in our custom lists and define
+    // Definizione delle liste personalizzate
     ListAllGames    { id: listNone;        max: 0 }
     ListAllGames    { id: listAllGames;    max: settings.ShowcaseColumns }
     ListFavorites   { id: listFavorites;   max: settings.ShowcaseColumns }
     ListLastPlayed  { id: listLastPlayed;  max: settings.ShowcaseColumns }
     ListMostPlayed  { id: listMostPlayed;  max: settings.ShowcaseColumns }
-    ListRecommended { id: listRecommended; max: settings.ShowcaseColumns }
+    ListRecommended { id: listRecommended; randomIndices: homeSessionIndices }
     ListPublisher   { id: listPublisher;   max: settings.ShowcaseColumns; publisher: randoPub }
     ListGenre       { id: listGenre;       max: settings.ShowcaseColumns; genre: randoGenre }
 
-    property var featuredCollection: listFavorites
     property var collection1: getCollection(settings.ShowcaseCollection1, settings.ShowcaseCollection1_Thumbnail)
     property var collection2: getCollection(settings.ShowcaseCollection2, settings.ShowcaseCollection2_Thumbnail)
     property var collection3: getCollection(settings.ShowcaseCollection3, settings.ShowcaseCollection3_Thumbnail)
@@ -66,736 +61,419 @@ id: root
                 collection.itemWidth = (width / 4.0);
                 collection.itemHeight = collection.itemWidth * settings.WideRatio;
                 break;
-            
+
         }
 
-        collection.height = collection.itemHeight + vpx(40) + globalMargin
+        collection.height = collection.itemHeight + vpx(settings.HideHomeTitles === "Yes" ? 20 : 40) + globalMargin + mouseScrollSpace
 
         switch (collectionName) {
             case "Favorites":
-                collection.search = listFavorites;
+                collection.collectionModel = listFavorites;
                 break;
             case "Recently Played":
-                collection.search = listLastPlayed;
+                collection.collectionModel = listLastPlayed;
                 break;
             case "Most Played":
-                collection.search = listMostPlayed;
+                collection.collectionModel = listMostPlayed;
                 break;
             case "Recommended":
-                collection.search = listRecommended;
+                collection.collectionModel = listRecommended;
                 break;
             case "Top by Publisher":
-                collection.search = listPublisher;
+                collection.collectionModel = listPublisher;
                 break;
             case "Top by Genre":
-                collection.search = listGenre;
+                collection.collectionModel = listGenre;
                 break;
             case "None":
                 collection.enabled = false;
                 collection.height = 0;
 
-                collection.search = listNone;
+                collection.collectionModel = listNone;
                 break;
             default:
-                collection.search = listAllGames;
+                collection.collectionModel = listAllGames;
                 break;
         }
 
-        collection.title = collection.search.collection.name;
+        collection.title = collection.collectionModel.collection.name;
         return collection;
     }
 
-    property string randoPub: (Utils.returnRandom(Utils.uniqueValuesArray('publisher')) || '')
-    property string randoGenre: (Utils.returnRandom(Utils.uniqueValuesArray('genreList'))[0] || '').toLowerCase()
-
-    property bool ftue: featuredCollection.games.count == 0
+    property string randoPub: homeSession ? homeSession.publisher : ""
+    property string randoGenre: homeSession ? homeSession.genre : ""
 
     function storeIndices(secondary) {
-        storedHomePrimaryIndex = mainList.currentIndex;
-        if (secondary)
+        storedHomePrimaryIndex = mainList.currentIndex >= 0 ? mainList.currentIndex + 1 : 0;
+        if (secondary !== undefined && secondary >= 0)
             storedHomeSecondaryIndex = secondary;
     }
 
     Component.onDestruction: storeIndices();
-    
+
     anchors.fill: parent
 
-    /*Image {
-        source: "../assets/images/background-gradient.png"
-        sourceSize { width: root.width; height: root.height}
-        fillMode: Image.PreserveAspectCrop
-        smooth: true
-        asynchronous: true
-    }*/
-    
-    /*Item {
-    id: ftueContainer
-
-        width: parent.width
-        height: vpx(360)
-        visible: ftue
-        opacity: {
-            switch (mainList.currentIndex) {
-                case 0:
-                    return 1;
-                case 1:
-                    return 0.3;
-                case 2:
-                    return 0.1;
-                case -1:
-                    return 0.3;
-                default:
-                    return 0
-            }
-        }
-        Behavior on opacity { PropertyAnimation { duration: 1000; easing.type: Easing.OutQuart; easing.amplitude: 2.0; easing.period: 1.5 } }
-
-        Image {
-            anchors.fill: parent
-            source: "../assets/images/ftueBG01.jpeg"
-            sourceSize { width: root.width; height: root.height}
-            fillMode: Image.PreserveAspectCrop
-            smooth: true
-            asynchronous: true
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            color: "black"
-            opacity: 0.5
-        }
-
-        Video {
-        id: videocomponent
-
-            anchors.fill: parent
-            source: "../assets/video/ftue.mp4"
-            fillMode: VideoOutput.PreserveAspectCrop
-            muted: true
-            loops: MediaPlayer.Infinite
-            autoPlay: true
-
-            OpacityAnimator {
-                target: videocomponent;
-                from: 0;
-                to: 1;
-                duration: 1000;
-                running: true;
-            }
-
-        }
-
-        Image {
-        id: ftueLogo
-
-            width: vpx(350)
-            anchors { left: parent.left; leftMargin: globalMargin }
-            source: "../assets/images/gameOS-logo.png"
-            sourceSize: Qt.size(parent.width, parent.height)
-            fillMode: Image.PreserveAspectFit
-            smooth: true
-            asynchronous: true
-            anchors.centerIn: parent
-        }
-
-        Text {
-            text: "Try adding some favorite games"
-            
-            horizontalAlignment: Text.AlignHCenter
-            anchors { bottom: parent.bottom; bottomMargin: vpx(75) }
-            width: parent.width
-            height: contentHeight
-            color: theme.text
-            font.family: subtitleFont.name
-            font.pixelSize: vpx(16)
-            opacity: 0.5
-            visible: false
-        }
-    }*/
-
-    Item {
-    id: header
-
-        width: parent.width
-        height: vpx(70)
-        z: 10
-        /*Image {
-        id: logo
-
-            width: vpx(150)
-            anchors { left: parent.left; leftMargin: globalMargin }
-            source: "../assets/images/gameOS-logo.png"
-            sourceSize: Qt.size(parent.width, parent.height)
-            fillMode: Image.PreserveAspectFit
-            smooth: true
-            asynchronous: true
-            anchors.verticalCenter: parent.verticalCenter
-            visible: !ftueContainer.visible
-        }*/
-
-        Rectangle {
-        id: settingsbutton
-
-            width: height
-            height: vpx(40)
-            anchors { right: parent.right; rightMargin: globalMargin }
-            color: focus ? theme.accent : "white"
-            radius: height/2
-            opacity: focus ? 1 : 0.2
-            anchors.verticalCenter: parent.verticalCenter
-            onFocusChanged: {
-                sfxNav.play()
-                if (focus)
-                    mainList.currentIndex = -1;
-                else
-                    mainList.currentIndex = 0;
-            }
-
-            Keys.onDownPressed: mainList.focus = true;
-            Keys.onPressed: {
-                // Accept
-                if (api.keys.isAccept(event) && !event.isAutoRepeat) {
-                    event.accepted = true;
-                    settingsScreen();
-                    mainList.focus = true					
-                }
-                // Back
-                if (api.keys.isCancel(event) && !event.isAutoRepeat) {
-                    event.accepted = true;
-                    mainList.focus = true;
-                }
-            }
-            // Mouse/touch functionality
-            /*MouseArea {
-                anchors.fill: parent
-                hoverEnabled: settings.MouseHover == "Yes"
-                onEntered: settingsbutton.focus = true;
-                onExited: settingsbutton.focus = false;
-                onClicked: settingsScreen();
-            }*/
-        }
-
-        Image {
-        id: settingsicon
-
-            width: height
-            height: vpx(24)
-            anchors.centerIn: settingsbutton
-            smooth: true
-            asynchronous: true
-            source: "../assets/images/settingsicon.svg"
-            opacity: root.focus ? 0.8 : 0.5
-        }
-    }
-
-    Rectangle {
-    id: footer
-
-        height: vpx(200)
-        anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
-        gradient: Gradient {
-                      GradientStop { position: 0.0; color: "transparent" }
-                      GradientStop { position: 1.0; color: "black" }
-                  }
-        visible: settings.HideButtonHelp === "No"
-        z: 5
-    }
-
-    // Using an object model to build the list
+    // Modello degli elementi della lista
     ObjectModel {
-    id: mainModel
-
-        /*ListView {
-        id: featuredlist
-
-            property bool selected: ListView.isCurrentItem
-            focus: selected
-            width: parent.width
-            height: vpx(360)
-            spacing: vpx(0)
-            orientation: ListView.Horizontal
-            clip: true
-            preferredHighlightBegin: vpx(0)
-            preferredHighlightEnd: parent.width
-            highlightRangeMode: ListView.StrictlyEnforceRange
-            //highlightMoveDuration: 200
-            highlightMoveVelocity: -1
-            snapMode: ListView.SnapOneItem
-            keyNavigationWraps: true
-            currentIndex: (storedHomePrimaryIndex == 0) ? storedHomeSecondaryIndex : 0
-            Component.onCompleted: positionViewAtIndex(currentIndex, ListView.Visible)
-            
-            model: !ftue ? featuredCollection.games : 0
-            delegate: featuredDelegate
-
-            Component {
-            id: featuredDelegate
-
-                AnimatedImage {
-                id: background
-
-                    property bool selected: ListView.isCurrentItem && featuredlist.focus
-                    width: featuredlist.width
-                    height: featuredlist.height
-                    source: Utils.fanArt(modelData);
-                    //sourceSize { width: featuredlist.width; height: featuredlist.height }
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                        
-                    onSelectedChanged: {
-                        if (selected)
-                            logoAnim.start()
-                    }
-
-                    Rectangle {
-                        
-                        anchors.fill: parent
-                        color: "black"
-                        opacity: featuredlist.focus ? 0 : 0.5
-                        Behavior on opacity { PropertyAnimation { duration: 150; easing.type: Easing.OutQuart; easing.amplitude: 2.0; easing.period: 1.5 } }
-                    }
-
-                    AnimatedImage {
-                    id: specialLogo
-
-                        width: parent.height - vpx(20)
-                        height: width
-                        source: Utils.logo(modelData)
-                        fillMode: Image.PreserveAspectFit
-                        asynchronous: true
-                        //sourceSize: Qt.size(specialLogo.width, specialLogo.height)
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.verticalCenter: parent.verticalCenter
-                        opacity: featuredlist.focus ? 1 : 0.5
-
-                        PropertyAnimation { 
-                        id: logoAnim; 
-                            target: specialLogo; 
-                            properties: "y"; 
-                            from: specialLogo.y-vpx(50); 
-                            duration: 100
-                        }
-                    }
-
-                    // Mouse/touch functionality
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: settings.MouseHover == "Yes"
-                        onEntered: { sfxNav.play(); mainList.currentIndex = 0; }
-                        onClicked: {
-                            if (selected)
-                                gameDetails(modelData);  
-                            else
-                                mainList.currentIndex = 0;
-                        }
-                    }
-                }
-            }
-            
-            Row {
-            id: blips
-
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors { bottom: parent.bottom; bottomMargin: vpx(20) }
-                spacing: vpx(10)
-                Repeater {
-                    model: featuredlist.count
-                    Rectangle {
-                        width: vpx(10)
-                        height: width
-                        color: (featuredlist.currentIndex == index) && featuredlist.focus ? theme.accent : theme.text
-                        radius: width/2
-                        opacity: (featuredlist.currentIndex == index) ? 1 : 0.5
-                    }
-                }
-            }
-
-            // List specific input
-            Keys.onUpPressed: settingsbutton.focus = true;
-            Keys.onLeftPressed: { sfxNav.play(); decrementCurrentIndex() }
-            Keys.onRightPressed: { sfxNav.play(); incrementCurrentIndex() }
-            Keys.onPressed: {
-                // Accept
-                if (api.keys.isAccept(event) && !event.isAutoRepeat) {
-                    event.accepted = true;
-                    storedHomeSecondaryIndex = featuredlist.currentIndex;
-                    if (!ftue)
-                        gameDetails(featuredCollection.currentGame(currentIndex));            
-                }
-            }
-        }*/
-        
-        // Collections list
-        ListView {
-        id: platformlist
-
-            property bool selected: ListView.isCurrentItem
-            property int myIndex: ObjectModel.index
-            focus: selected
-            width: root.width
-            height: vpx(100) + globalMargin * 2
-            anchors.top: mainModel.bottom
-            anchors {
-                left: parent.left; leftMargin: globalMargin
-                right: parent.right; rightMargin: globalMargin
-            }
-            spacing: vpx(10)
-            orientation: ListView.Horizontal
-            preferredHighlightBegin: vpx(0)
-            preferredHighlightEnd: parent.width - vpx(60)
-            highlightRangeMode: ListView.ApplyRange
-            snapMode: ListView.SnapOneItem
-            highlightMoveDuration: 100
-            keyNavigationWraps: true
-            
-            property int savedIndex: currentCollectionIndex
-            onFocusChanged: {
-                if (focus)
-                    currentIndex = savedIndex;
-                else {
-                    savedIndex = currentIndex;
-                    currentIndex = -1;
-                }
-            }
-
-            Component.onCompleted: positionViewAtIndex(savedIndex, ListView.End)
-
-            model: api.collections//Utils.reorderCollection(api.collections);
-            delegate: Rectangle {
-                property bool selected: ListView.isCurrentItem && platformlist.focus
-                width: (root.width - globalMargin * 2) / 7.0
-                height: width * settings.WideRatio
-                color: selected ? theme.accent : theme.secondary
-                scale: selected ? 1.1 : 1
-                Behavior on scale { NumberAnimation { duration: 100 } }
-                border.width: vpx(1)
-                border.color: "#19FFFFFF"
-
-                anchors.verticalCenter: parent.verticalCenter
-
-				property var platformFilename: Utils.processPlatformName(modelData.shortName)
-
-                Image {
-                id: collectionlogosvg
-
-                    anchors.fill: parent
-                    anchors.centerIn: parent
-                    anchors.margins: vpx(15)
-                    source: "../assets/images/logossvg/" + platformFilename + ".svg"
-                    sourceSize: Qt.size(collectionlogosvg.width, collectionlogosvg.height)
-                    fillMode: Image.PreserveAspectFit
-                    asynchronous: true
-                    smooth: true
-                    opacity: selected ? 1 : 0.2
-                    scale: selected ? 1.1 : 1
-                    Behavior on scale { NumberAnimation { duration: 100 } }
-                }
-
-                Image {
-                id: collectionlogo
-
-                    anchors.fill: parent
-                    anchors.centerIn: parent
-                    anchors.margins: vpx(15)
-                    source: "../assets/images/logospng/" + platformFilename + ".png"
-                    sourceSize: Qt.size(collectionlogo.width, collectionlogo.height)
-                    fillMode: Image.PreserveAspectFit
-                    asynchronous: true
-                    smooth: true
-                    opacity: selected ? 1 : 0.2
-                    scale: selected ? 1.1 : 1
-                    Behavior on scale { NumberAnimation { duration: 100 } }
-                    visible: collectionlogosvg.status == Image.Error
-                }
-
-                Text {
-                id: platformname
-
-                    text: modelData.name
-                    anchors { fill: parent; margins: vpx(10) }
-                    color: theme.text
-                    opacity: selected ? 1 : 0.2
-                    Behavior on opacity { NumberAnimation { duration: 100 } }
-                    font.pixelSize: vpx(18)
-                    font.family: subtitleFont.name
-                    font.bold: true
-                    style: Text.Outline; styleColor: theme.main
-
-					// show text when there's no PNG or SVG
-					visible: {
-						if (collectionlogo.status == Image.Error && collectionlogosvg.status == Image.Error) return true;
-						else return false;
-					}
-                    anchors.centerIn: parent
-                    elide: Text.ElideRight
-                    wrapMode: Text.WordWrap
-                    lineHeight: 0.8
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                
-                // Mouse/touch functionality
-                /*MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: settings.MouseHover == "Yes"
-                    onEntered: { sfxNav.play(); mainList.currentIndex = platformlist.ObjectModel.index; platformlist.savedIndex = index; platformlist.currentIndex = index; }
-                    onExited: {}
-                    onClicked: {
-                        if (selected)
-                        {
-                            currentCollectionIndex = index;
-                            softwareScreen();
-                        } else {
-                            mainList.currentIndex = platformlist.ObjectModel.index;
-                            platformlist.currentIndex = index;
-                        }
-                        
-                    }
-                }*/
-            }
-
-            // List specific input
-            Keys.onUpPressed: settingsbutton.focus = true;
-            Keys.onLeftPressed: { sfxNav.play(); decrementCurrentIndex() }
-            Keys.onRightPressed: { sfxNav.play(); incrementCurrentIndex() }
-            Keys.onPressed: {
-                // Accept
-                if (api.keys.isAccept(event) && !event.isAutoRepeat) {
-                    event.accepted = true;
-                    currentCollectionIndex = platformlist.currentIndex;
-                    softwareScreen();            
-                }
-            }
-
-        }
+        id: mainModel
 
         HorizontalCollection {
-        id: list1
+            id: list1
             property bool selected: ListView.isCurrentItem
             property var currentList: list1
             property var collection: collection1
 
-            enabled: if (collection.title == "Favorite Games" && featuredCollection.games.count == 0) {false
-                     } else {collection.enabled
-                     }
-            visible: if (collection.title == "Favorite Games" && featuredCollection.games.count == 0) {false
-                     } else {collection.enabled
-                     }
-            height: if (collection.title == "Favorite Games" && featuredCollection.games.count == 0) {vpx(0)
-                    } else {collection.height
-                    }
-            anchors.top: if (collection.title == "Favorite Games" && featuredCollection.games.count == 0) {parent.bottom}
-	                        
+            enabled: collection.enabled && collection.collectionModel.games.count > 0
+            visible: enabled
+            height: enabled ? collection.height : 0
+
             itemWidth: collection.itemWidth
             itemHeight: collection.itemHeight
+            showInactiveTitles: settings.HideHomeTitles !== "Yes"
+            launchOnSelect: settings.HomeGameAction === "Launch game"
 
             title: collection.title
-            search: collection.search
+            collectionModel: collection.collectionModel
 
             focus: selected
+            // Ogni raccolta usa il gradiente interno, senza variazioni di
+            // intensità al cambio del focus.
+            verticalFadeView: mainList
+            verticalFadeActive: selected && mainList.activeFocus
+            verticalFadeFooterInset: 0
+            z: verticalFadeActive ? 10 : 1
             width: root.width - globalMargin * 2
             x: globalMargin - vpx(8)
 
-            savedIndex: (storedHomePrimaryIndex === currentList.ObjectModel.index) ? storedHomeSecondaryIndex : 0
+            savedIndex: (storedHomePrimaryIndex === currentList.ObjectModel.index + 1) ? storedHomeSecondaryIndex : 0
 
-            onActivateSelected: storedHomeSecondaryIndex = currentIndex;
+            onActivateSelected: root.storeIndices(currentIndex);
             onActivate: { if (!selected) { mainList.currentIndex = currentList.ObjectModel.index; } }
             onListHighlighted: { sfxNav.play(); mainList.currentIndex = currentList.ObjectModel.index; }
         }
 
         HorizontalCollection {
-        id: list2
+            id: list2
             property bool selected: ListView.isCurrentItem
             property var currentList: list2
             property var collection: collection2
 
-            enabled: if (collection.title == "Favorite Games" && featuredCollection.games.count == 0) {false
-                     } else {collection.enabled
-                     }
-            visible: if (collection.title == "Favorite Games" && featuredCollection.games.count == 0) {false
-                     } else {collection.enabled
-                     }
-            height: if (collection.title == "Favorite Games" && featuredCollection.games.count == 0) {vpx(0)
-                    } else {collection.height
-                    }
+            enabled: collection.enabled && collection.collectionModel.games.count > 0
+            visible: enabled
+            height: enabled ? collection.height : 0
 
             itemWidth: collection.itemWidth
             itemHeight: collection.itemHeight
+            showInactiveTitles: settings.HideHomeTitles !== "Yes"
+            launchOnSelect: settings.HomeGameAction === "Launch game"
 
             title: collection.title
-            search: collection.search
+            collectionModel: collection.collectionModel
 
             focus: selected
+            // Ogni raccolta usa il gradiente interno, senza variazioni di
+            // intensità al cambio del focus.
+            verticalFadeView: mainList
+            verticalFadeActive: selected && mainList.activeFocus
+            verticalFadeFooterInset: 0
+            z: verticalFadeActive ? 10 : 1
             width: root.width - globalMargin * 2
             x: globalMargin - vpx(8)
 
-            savedIndex: (storedHomePrimaryIndex === currentList.ObjectModel.index) ? storedHomeSecondaryIndex : 0
+            savedIndex: (storedHomePrimaryIndex === currentList.ObjectModel.index + 1) ? storedHomeSecondaryIndex : 0
 
-            onActivateSelected: storedHomeSecondaryIndex = currentIndex;
+            onActivateSelected: root.storeIndices(currentIndex);
             onActivate: { if (!selected) { mainList.currentIndex = currentList.ObjectModel.index; } }
             onListHighlighted: { sfxNav.play(); mainList.currentIndex = currentList.ObjectModel.index; }
         }
 
         HorizontalCollection {
-        id: list3
+            id: list3
             property bool selected: ListView.isCurrentItem
             property var currentList: list3
             property var collection: collection3
 
-            enabled: if (collection.title == "Favorite Games" && featuredCollection.games.count == 0) {false
-                     } else {collection.enabled
-                     }
-            visible: if (collection.title == "Favorite Games" && featuredCollection.games.count == 0) {false
-                     } else {collection.enabled
-                     }
-            height: if (collection.title == "Favorite Games" && featuredCollection.games.count == 0) {vpx(0)
-                    } else {collection.height
-                    }
+            enabled: collection.enabled && collection.collectionModel.games.count > 0
+            visible: enabled
+            height: enabled ? collection.height : 0
 
             itemWidth: collection.itemWidth
             itemHeight: collection.itemHeight
+            showInactiveTitles: settings.HideHomeTitles !== "Yes"
+            launchOnSelect: settings.HomeGameAction === "Launch game"
 
             title: collection.title
-            search: collection.search
+            collectionModel: collection.collectionModel
 
             focus: selected
+            // Ogni raccolta usa il gradiente interno, senza variazioni di
+            // intensità al cambio del focus.
+            verticalFadeView: mainList
+            verticalFadeActive: selected && mainList.activeFocus
+            verticalFadeFooterInset: 0
+            z: verticalFadeActive ? 10 : 1
             width: root.width - globalMargin * 2
             x: globalMargin - vpx(8)
 
-            savedIndex: (storedHomePrimaryIndex === currentList.ObjectModel.index) ? storedHomeSecondaryIndex : 0
+            savedIndex: (storedHomePrimaryIndex === currentList.ObjectModel.index + 1) ? storedHomeSecondaryIndex : 0
 
-            onActivateSelected: storedHomeSecondaryIndex = currentIndex;
+            onActivateSelected: root.storeIndices(currentIndex);
             onActivate: { if (!selected) { mainList.currentIndex = currentList.ObjectModel.index; } }
             onListHighlighted: { sfxNav.play(); mainList.currentIndex = currentList.ObjectModel.index; }
         }
 
         HorizontalCollection {
-        id: list4
+            id: list4
             property bool selected: ListView.isCurrentItem
             property var currentList: list4
             property var collection: collection4
 
-            enabled: if (collection.title == "Favorite Games" && featuredCollection.games.count == 0) {false
-                     } else {collection.enabled
-                     }
-            visible: if (collection.title == "Favorite Games" && featuredCollection.games.count == 0) {false
-                     } else {collection.enabled
-                     }
-            height: if (collection.title == "Favorite Games" && featuredCollection.games.count == 0) {vpx(0)
-                    } else {collection.height
-                    }
+            enabled: collection.enabled && collection.collectionModel.games.count > 0
+            visible: enabled
+            height: enabled ? collection.height : 0
 
             itemWidth: collection.itemWidth
             itemHeight: collection.itemHeight
+            showInactiveTitles: settings.HideHomeTitles !== "Yes"
+            launchOnSelect: settings.HomeGameAction === "Launch game"
 
             title: collection.title
-            search: collection.search
+            collectionModel: collection.collectionModel
 
             focus: selected
+            // Ogni raccolta usa il gradiente interno, senza variazioni di
+            // intensità al cambio del focus.
+            verticalFadeView: mainList
+            verticalFadeActive: selected && mainList.activeFocus
+            verticalFadeFooterInset: 0
+            z: verticalFadeActive ? 10 : 1
             width: root.width - globalMargin * 2
             x: globalMargin - vpx(8)
 
-            savedIndex: (storedHomePrimaryIndex === currentList.ObjectModel.index) ? storedHomeSecondaryIndex : 0
+            savedIndex: (storedHomePrimaryIndex === currentList.ObjectModel.index + 1) ? storedHomeSecondaryIndex : 0
 
-            onActivateSelected: storedHomeSecondaryIndex = currentIndex;
+            onActivateSelected: root.storeIndices(currentIndex);
             onActivate: { if (!selected) { mainList.currentIndex = currentList.ObjectModel.index; } }
             onListHighlighted: { sfxNav.play(); mainList.currentIndex = currentList.ObjectModel.index; }
         }
 
         HorizontalCollection {
-        id: list5
+            id: list5
             property bool selected: ListView.isCurrentItem
             property var currentList: list5
             property var collection: collection5
 
-            enabled: if (collection.title == "Favorite Games" && featuredCollection.games.count == 0) {false
-                     } else {collection.enabled
-                     }
-            visible: if (collection.title == "Favorite Games" && featuredCollection.games.count == 0) {false
-                     } else {collection.enabled
-                     }
-            height: if (collection.title == "Favorite Games" && featuredCollection.games.count == 0) {vpx(0)
-                    } else {collection.height
-                    }
+            enabled: collection.enabled && collection.collectionModel.games.count > 0
+            visible: enabled
+            height: enabled ? collection.height : 0
 
             itemWidth: collection.itemWidth
             itemHeight: collection.itemHeight
+            showInactiveTitles: settings.HideHomeTitles !== "Yes"
+            launchOnSelect: settings.HomeGameAction === "Launch game"
 
             title: collection.title
-            search: collection.search
+            collectionModel: collection.collectionModel
 
             focus: selected
+            // Ogni raccolta usa il gradiente interno, senza variazioni di
+            // intensità al cambio del focus.
+            verticalFadeView: mainList
+            verticalFadeActive: selected && mainList.activeFocus
+            verticalFadeFooterInset: 0
+            z: verticalFadeActive ? 10 : 1
             width: root.width - globalMargin * 2
             x: globalMargin - vpx(8)
 
-            savedIndex: (storedHomePrimaryIndex === currentList.ObjectModel.index) ? storedHomeSecondaryIndex : 0
+            savedIndex: (storedHomePrimaryIndex === currentList.ObjectModel.index + 1) ? storedHomeSecondaryIndex : 0
 
-            onActivateSelected: storedHomeSecondaryIndex = currentIndex;
+            onActivateSelected: root.storeIndices(currentIndex);
             onActivate: { if (!selected) { mainList.currentIndex = currentList.ObjectModel.index; } }
             onListHighlighted: { sfxNav.play(); mainList.currentIndex = currentList.ObjectModel.index; }
         }
-        
+
     }
 
     ListView {
-    id: mainList
+        id: mainList
+
+        // Nessun trascinamento nativo; tastiera e puntatore usano gli stessi indici.
+        interactive: false
+        keyNavigationEnabled: true
+
+        PointerTarget {
+            parent: mainList
+            priority: 1
+            hoverable: false
+            clickable: false
+            wheelable: true
+            onScrolled: { mainList.forceActiveFocus(); mainList.moveEnabled(direction); }
+        }
 
         anchors.fill: parent
         model: mainModel
         focus: true
-        highlightMoveDuration: 200
-        highlightRangeMode: ListView.ApplyRange 
-        preferredHighlightBegin: header.height
-        preferredHighlightEnd: parent.height - (helpMargin * 2)
-        snapMode: ListView.SnapOneItem
-        keyNavigationWraps: true
-        currentIndex: storedHomePrimaryIndex
-        
-        cacheBuffer: 1000
-        footer: Item { height: helpMargin }
+        highlightMoveDuration: restoreHomeSelection || homeRestore.running ? 0 : 200
+        highlightRangeMode: ListView.ApplyRange
+        // La sfumatura non limita più la zona di navigazione. Mantiene
+        // solo un piccolo margine per il bordo e il titolo dell'ultima carta.
+        bottomMargin: helpMargin + vpx(12)
+        preferredHighlightBegin: vpx(0)
+        preferredHighlightEnd: Math.max(0, height - bottomMargin)
+        snapMode: ListView.NoSnap
+        keyNavigationWraps: false
+        currentIndex: count ? Math.max(0, Math.min(count - 1, storedHomePrimaryIndex - 1)) : -1
+        clip: true
 
-        Keys.onUpPressed: {
-            sfxNav.play();
-            do {
-                decrementCurrentIndex();
-            } while (!currentItem.enabled);
-        }
-        Keys.onDownPressed: {
-            sfxNav.play();
-            do {
-                incrementCurrentIndex();
-            } while (!currentItem.enabled);
-        }
-    
-	// MouseArea { width: parent.width ; height: parent.height ; onWheel: {} drag.target: mainList; }
-	
-	}
+        cacheBuffer: vpx(200)
 
-    // Global input handling for the screen
-    Keys.onPressed: {
-        // Settings
+        // Salta le raccolte vuote; dalla prima riga torna alla barra.
+        function moveEnabled(direction) {
+            for (var index = currentIndex + direction; index >= 0 && index < count; index += direction) {
+                if (mainModel.get(index).enabled) {
+                    currentIndex = index;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        Keys.onUpPressed: { noteKeyboardInput();
+            sfxNav.play();
+            if (!moveEnabled(-1)) focusPlatformBar();
+        }
+        Keys.onDownPressed: { noteKeyboardInput(); sfxNav.play(); moveEnabled(1); }
+
+    }
+
+    PointerScrollBar {
+        view: mainList
+        x: vpx(4)
+        y: mainList.y
+        width: Math.max(vpx(12), globalMargin - vpx(8))
+        height: Math.max(0, mainList.height - helpMargin)
+    }
+
+    // Al rientro la raccolta Recently Played può essere riordinata:
+    // cerca il gioco una sola volta nella riga prima di dare il focus.
+    function restoreLaunchedHomeGame() {
+        if (!restoreHomeSelection) return false;
+        restoreHomeSelection = false;
+        var row = mainList.currentItem;
+        if (!row || !row.enabled || !row.collectionModel) return false;
+        var count = row.collectionModel.games.count;
+        var identity = restoreGameIdentity || Utils.gameIdentity(currentGame);
+        var index = Utils.findGameIndex(count, function(i) {
+            return row.collectionModel.currentGame(i);
+        }, identity, storedHomeSecondaryIndex);
+        if (index >= 0) {
+            storedHomeSecondaryIndex = index;
+            row.savedIndex = index;
+            row.currentIndex = index;
+            debugLog("home restored index=" + index + " title=" + row.collectionModel.currentGame(index).title);
+            return true;
+        }
+        // Se la raccolta è cambiata, mantieni un indice valido.
+        row.savedIndex = Math.max(0, Math.min(row.savedIndex, count - 1));
+        row.currentIndex = row.savedIndex;
+        return count > 0;
+    }
+
+    // Riallinea la raccolta alla viewport e al margine guida corrente.
+    // Se è cambiato soltanto il gioco, non interrompe lo scroll orizzontale.
+    function positionRestoredHomeGame(verticalOnly) {
+        mainList.cancelFlick();
+        mainList.forceLayout();
+        var row = mainList.currentItem;
+        if (!row || !row.enabled || row.currentIndex < 0) return;
+        if (!verticalOnly) {
+            row.collectionList.forceLayout();
+            row.collectionList.positionViewAtIndex(row.currentIndex, ListView.Contain);
+        }
+        mainList.positionViewAtIndex(mainList.currentIndex, ListView.Contain);
+        Utils.ensureRestoredBottomPadding(mainList, row.height, mainList.bottomMargin);
+        debugLog("home align row=" + mainList.currentIndex + " y=" + mainList.contentY +
+                 " height=" + mainList.height + " reserve=" + mainList.bottomMargin);
+    }
+
+    // Al ritorno da qualsiasi schermata (anche Settings), verifica sempre
+    // la geometria corrente: l'identità selezionata può essere già corretta.
+    function activateContent() {
+        restoreLaunchedHomeGame();
+        if (!(mainList.currentItem && mainList.currentItem.enabled)) {
+            mainList.currentIndex = -1;
+            if (!mainList.moveEnabled(1)) {
+                focusPlatformBar();
+                return;
+            }
+        }
+        mainList.forceActiveFocus();
+        positionRestoredHomeGame();
+        if (mainList.currentItem) {
+            homeRestore.rowIndex = mainList.currentIndex;
+            homeRestore.gameIndex = mainList.currentItem.currentIndex;
+            homeRestore.restart();
+        }
+    }
+
+    // Una sola verifica dopo l'animazione della barra. Se il giocatore
+    // naviga in orizzontale nella stessa raccolta, corregge solo l'altezza.
+    function finishHomeAlignment() {
+        if (mainList.activeFocus && mainList.currentIndex === homeRestore.rowIndex &&
+                mainList.currentItem)
+            positionRestoredHomeGame(mainList.currentItem.currentIndex !== homeRestore.gameIndex);
+    }
+
+    Timer {
+        id: homeRestore
+        property int rowIndex: -1
+        property int gameIndex: -1
+        interval: 260
+        repeat: false
+        onTriggered: root.finishHomeAlignment()
+    }
+
+    // Stesso gradiente della griglia, dietro le raccolte; ognuna ha il
+    // proprio piano sopra le carte inattive.
+    GridScrollFade {
+        view: mainList
+        viewport: Qt.rect(mainList.x, mainList.y, mainList.width, mainList.height)
+        layerZ: 5
+        protectedRow: mainList.activeFocus ? mainList.currentItem : null
+        z: 2
+    }
+
+    // Gestione globale dei comandi
+    Keys.onPressed: { noteKeyboardInput();
+        if (api.keys.isCancel(event) && !event.isAutoRepeat) {
+            event.accepted = true;
+            focusPlatformBar();
+            return;
+        }
+        // Impostazioni
         if (api.keys.isFilters(event) && !event.isAutoRepeat) {
             event.accepted = true;
             settingsScreen();
         }
     }
 
-    // Helpbar buttons
+    // Pulsanti della barra comandi
     ListModel {
         id: gridviewHelpModel
 
+        ListElement { name: "Back"; button: "cancel" }
         ListElement {
             name: "Settings"
             button: "filters"
         }
         ListElement {
-            name: "Select"
+            name: "Select game"
             button: "accept"
         }
     }
 
-    onFocusChanged: { 
-        if (focus)
+    onActiveFocusChanged: {
+        if (activeFocus)
             currentHelpbarModel = gridviewHelpModel;
     }
 

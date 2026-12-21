@@ -14,243 +14,267 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-import QtQuick 2.3
-import QtQuick.Layouts 1.11
-import QtGraphicalEffects 1.12
+import QtQuick 2.7
 import "../Global"
 import "../Lists"
 import "../utils.js" as Utils
 
 FocusScope {
-id: root
-    // While not necessary to do it here, this means we don't need to change it in both
-    // touch and gamepad functions each time
+    id: root
+    readonly property bool letterPickerOpen: collectionControls.letterOpen
+    readonly property bool pointerTransition: navigationOverlay.visible
+
+    function pointGame(index) {
+        if (index < 0 || index >= gamegrid.count) return;
+        if (gamegrid.currentIndex !== index || !gamegrid.activeFocus) {
+            gamegrid.forceActiveFocus();
+            gamegrid.currentIndex = index;
+            root.alignCurrentGame();
+        }
+    }
+
+    // Ignora attivazioni senza un gioco selezionato.
     function gameActivated() {
-        storedCollectionGameIndex = gamegrid.currentIndex
-        gameDetails(list.currentGame(gamegrid.currentIndex));
+        var game = list.currentGame(gamegrid.currentIndex);
+        if (!game) return;
+        storedCollectionGameIndex = gamegrid.currentIndex;
+        if (settings.GridGameAction === "Launch game") {
+            sfxAccept.play();
+            launchGame(game);
+        } else {
+            gameDetails(game);
+        }
     }
 
-    property var sortedGames;
-    property bool isLeftTriggerPressed: false;
-    property bool isRightTriggerPressed: false;
-
-    function nextChar(c, modifier) {
-        const firstAlpha = 97;
-        const lastAlpha = 122;
-
-        var charCode = c.charCodeAt(0) + modifier;
-
-        if (modifier > 0) { // Scroll down
-            if (charCode < firstAlpha || isNaN(charCode)) {
-                return 'a';
-            }
-            if (charCode > lastAlpha) {
-                return '';
-            }
-        } else { // Scroll up
-            if (charCode == firstAlpha - 1) {
-                return '';
-            }
-            if (charCode < firstAlpha || charCode > lastAlpha || isNaN(charCode)) {
-                return 'z';
-            }
-        }
-
-        return String.fromCharCode(charCode);
-    }
-
-    function navigateToNextLetter(modifier) {
-        if (isRightTriggerPressed || isLeftTriggerPressed) {
-            return false;
-        }
-
-        if (sortByFilter[sortByIndex].toLowerCase() != "title") {
-            return false;
-        }
-
-        var currentIndex = gamegrid.currentIndex;
-        if (currentIndex == -1) {
-            gamegrid.currentIndex = 0;
-        }
-        else {
-            // NOTE: We should be using the scroll proxy here, but this is significantly faster.
-            if (sortedGames == null) {
-                sortedGames = list.collection.games.toVarArray().map(g => g.title.toLowerCase()).sort((a, b) => a.localeCompare(b));
-            }
-
-            var currentGameTitle = sortedGames[currentIndex];
-            var currentLetter = currentGameTitle.toLowerCase().charAt(0);
-
-            const firstAlpha = 97;
-            const lastAlpha = 122;
-
-            if (currentLetter.charCodeAt(0) < firstAlpha || currentLetter.charCodeAt(0) > lastAlpha) {
-                currentLetter = '';
-            }
-
-            var nextIndex = currentIndex;
-            var nextLetter = currentLetter;
-
-            do {
-                do {
-                    nextLetter = nextChar(nextLetter, modifier);
-
-                    if (currentLetter == nextLetter) {
-                        break;
-                    }
-
-                    if (nextLetter == '') {
-                        if (sortedGames.some(g => g.toLowerCase().charCodeAt(0) < firstAlpha || g.toLowerCase().charCodeAt(0) > lastAlpha)) {
-                            break;
-                        }
-                    }
-                    else if (sortedGames.some(g => g.charAt(0) == nextLetter)) {
-                        break;
-                    }
-                } while (true)
-
-                nextIndex = sortedGames.findIndex(g => g.toLowerCase().localeCompare(nextLetter) >= 0);
-            } while(nextIndex === -1)
-
-            gamegrid.currentIndex = nextIndex;
-
-            nextLetter = sortedGames[nextIndex].toLowerCase().charAt(0);
-            var nextLetterCharCode = nextLetter.charCodeAt(0);
-            if (nextLetterCharCode < firstAlpha || nextLetterCharCode > lastAlpha) {
-                nextLetter = '#';
-            }
-
-            navigationLetterOpacityAnimator.running = false
-            navigationLetter.text = nextLetter.toUpperCase();
-            navigationOverlay.opacity = 0.8;
-            navigationLetterOpacityAnimator.running = true
-        }
-
-        gamegrid.focus = true;
-        sfxToggle.play();
-
+    // Al rientro cerca una sola volta il gioco nel modello corrente;
+    // se non esiste più, conserva il più vicino indice valido.
+    function restoreLaunchedGame() {
+        if (!restoreGridSelection || !gamegrid.count) return false;
+        restoreGridSelection = false;
+        var fallback = Math.max(0, Math.min(storedCollectionGameIndex, gamegrid.count - 1));
+        var identity = restoreGameIdentity || Utils.gameIdentity(currentGame);
+        var found = Utils.findGameIndex(gamegrid.count, function(i) {
+            return list.currentGame(i);
+        }, identity, fallback);
+        if (found < 0 && restoreFallbackIdentity)
+            found = Utils.findGameIndex(gamegrid.count, function(i) {
+                return list.currentGame(i);
+            }, restoreFallbackIdentity, fallback);
+        restoreFallbackIdentity = "";
+        var index = found >= 0 ? found : fallback;
+        debugLog("grid restore index=" + index + " expected=" +
+            (currentGame ? currentGame.title : "unknown") + " actual=" +
+            (list.currentGame(index) ? list.currentGame(index).title : "none"));
+        storedCollectionGameIndex = index;
+        gamegrid.currentIndex = index;
+        // Il focus precede il posizionamento per non far prevalere
+        // lo scorrimento automatico della griglia.
+        if (root.activeFocus) gamegrid.forceActiveFocus();
+        gamegrid.forceLayout();
+        gamegrid.positionViewAtIndex(index, GridView.Contain);
+        root.alignCurrentGame();
+        alignTimer.index = index;
+        alignTimer.restart();
         return true;
     }
 
-	function switchCollection(index) {
-        Qt.callLater(() => {
-            currentCollectionIndex = index;
-            gamegrid.currentIndex = 0;
+    // La viewport si estende sotto la guida, la selezione invece rimane
+    // nell'intervallo di navigazione. Riallinea usando il delegate reale.
+    function alignCurrentGame() {
+        if (gamegrid.currentIndex < 0) return;
+        gamegrid.cancelFlick();
+        gamegrid.forceLayout();
+        if (!gamegrid.currentItem) {
+            gamegrid.positionViewAtIndex(gamegrid.currentIndex, GridView.Contain);
+            gamegrid.forceLayout();
+        }
+        Utils.ensureRestoredBottomPadding(gamegrid, gamegrid.cellHeight, gamegrid.bottomMargin);
+        debugLog("grid align index=" + gamegrid.currentIndex + " y=" + gamegrid.contentY +
+                 " height=" + gamegrid.height + " reserve=" + gamegrid.bottomMargin);
+    }
+
+    // La selezione non deve precedere lo scorrimento quando si esce dalla
+    // zona utile. Durante la ripetizione elimina l'attesa dell'animazione.
+    function moveGridVertically(direction, repeated) {
+        var index = gamegrid.currentIndex;
+        if (index < 0 || !gamegrid.count) return false;
+        var columns = numColumns;
+        var row = Math.floor(index / columns);
+        var targetRow = row + direction;
+        var lastRow = Math.floor((gamegrid.count - 1) / columns);
+        if (targetRow < 0) {
+            if (!repeated) {
+                sfxNav.play();
+                collectionControls.focusFilters();
+            }
+            return false;
+        }
+        // Non avanzare oltre l'ultima riga, anche se il tasto resta premuto.
+        if (targetRow > lastRow) return false;
+        var target = Math.min(index + direction * columns, gamegrid.count - 1);
+        var item = gamegrid.currentItem;
+        var top = item ? item.mapToItem(gamegrid, 0, 0).y +
+            direction * gamegrid.cellHeight : -1;
+        var usable = Math.max(0, gamegrid.height - gamegrid.bottomMargin);
+        var immediate = repeated || !item || top < 0 ||
+            top + gamegrid.cellHeight > usable;
+
+        gamegrid.immediateVerticalMove = immediate;
+        gamegrid.currentIndex = target;
+        if (immediate) {
+            // Contain annulla lo scorrimento precedente; la funzione comune
+            // tiene conto anche della guida e dell'intero titolo della carta.
+            gamegrid.positionViewAtIndex(target, GridView.Contain);
+            root.alignCurrentGame();
+        }
+        gamegrid.immediateVerticalMove = false;
+        sfxNav.play();
+        debugLog("grid vertical " + index + " -> " + target + " immediate=" + immediate);
+        return true;
+    }
+
+    Timer {
+        id: alignTimer
+        property int index: -1
+        interval: 260
+        repeat: false
+        onTriggered: if (gamegrid.activeFocus && gamegrid.currentIndex === index) root.alignCurrentGame()
+    }
+
+    // Un solo richiamo differito dopo l'assestamento del modello.
+    Timer {
+        id: restoreTimer
+        // Attende anche l'assestamento dell'altezza della barra (140 ms).
+        interval: 200
+        repeat: false
+        onTriggered: {
+            root.restoreLaunchedGame();
+        }
+    }
+
+    property bool isLeftTriggerPressed: false
+    property bool isRightTriggerPressed: false
+
+    // Salta al gruppo alfabetico nel modello effettivamente visualizzato.
+    function letterGroupsForView() {
+        var titles = [];
+        for (var i = 0; i < gamegrid.count; i++) {
+            var item = list.currentGame(i);
+            titles.push(item ? item.title : "");
+        }
+        return Utils.letterGroups(titles);
+    }
+
+    function goToLetter(gameIndex, letter) {
+        if (sortByIndex !== 0 || gameIndex < 0 || gameIndex >= gamegrid.count) return;
+        gamegrid.forceActiveFocus();
+        gamegrid.currentIndex = gameIndex;
+        gamegrid.positionViewAtIndex(gameIndex, GridView.Contain);
+        navigationOverlay.showLetter(letter);
+        sfxToggle.play();
+        root.alignCurrentGame();
+    }
+
+    function navigateToNextLetter(modifier) {
+        if (isRightTriggerPressed || isLeftTriggerPressed || sortByIndex !== 0 || !gamegrid.count)
+            return false;
+
+        var titles = [];
+        for (var i = 0; i < gamegrid.count; i++) {
+            var game = list.currentGame(i);
+            titles.push(game ? game.title : "");
+        }
+        var next = Utils.nextGroupIndex(titles, gamegrid.currentIndex, modifier);
+        if (next < 0) return false;
+        gamegrid.currentIndex = next;
+        navigationOverlay.showLetter(Utils.titleGroup(titles[next]).toUpperCase());
+        gamegrid.forceActiveFocus();
+        sfxToggle.play();
+        debugLog("grid letter " + Utils.titleGroup(titles[next]) + " index=" + next);
+        return true;
+    }
+
+    // Il cambio piattaforma aggiorna il modello esistente, senza ricreare la vista.
+    function resetCollection() {
+        collectionControls.closeLetterPicker();
+        restoreTimer.stop();
+        alignTimer.stop();
+        restoreGridSelection = false;
+        gamegrid.currentIndex = gamegrid.count ? 0 : -1;
+        if (gamegrid.currentIndex >= 0) gamegrid.positionViewAtIndex(0, GridView.Beginning);
+    }
+
+    function activateContent() {
+        if (gamegrid.count) {
+            if (gamegrid.currentIndex < 0) gamegrid.currentIndex = 0;
             gamegrid.forceActiveFocus();
-            sortedGames = null;
-        });
+            if (restoreGridSelection) restoreTimer.restart();
+        } else {
+            collectionControls.focusFilters();
+        }
     }
 
     ListCollectionGames { id: list; }
 
-    // Load settings
+    // Caricamento impostazioni
     property bool showBoxes: settings.GridThumbnail === "Box Art"
-    property int numColumns: settings.GridColumns ? settings.GridColumns : 6
-    property int titleMargin: settings.AlwaysShowTitles === "Yes" ? vpx(30) : 0
+    property int numColumns: Math.max(3, Math.min(8, Number(settings.GridColumns) || 3))
+    property int titleMargin: settings.HideGridTitles !== "Yes" ? vpx(30) : 0
 
-    /*Image {
-        source: "../assets/images/background-gradient.png"
-        sourceSize { width: root.width; height: root.height}
-        fillMode: Image.PreserveAspectCrop
-        smooth: true
-        asynchronous: true
-    }*/
-    
     GridSpacer {
-    id: fakebox
+        id: fakebox
 
         width: vpx(100); height: vpx(100)
-        games: list.games
     }
 
-    Rectangle {
-    id: navigationOverlay
-        anchors.fill: parent;
-        color: theme.main
-        opacity: 0
-        z: 10
+    LetterOverlay { id: navigationOverlay }
 
-        Text {
-        id: navigationLetter
-            antialiasing: true
-            renderType: Text.NativeRendering
-            font.hintingPreference: Font.PreferNoHinting
-            font.family: titleFont.name
-            font.capitalization: Font.AllUppercase
-            font.pixelSize: vpx(200)
-            color: "white"
-            anchors.centerIn: parent
-        }
+    CollectionControls {
+        id: collectionControls
+        requestLetterGroups: function() { return root.letterGroupsForView(); }
+        onLetterChosen: root.goToLetter(gameIndex, letter)
+        z: collectionControls.letterOpen ? 50 : 5
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.leftMargin: globalMargin
+        anchors.right: parent.right
+        anchors.rightMargin: globalMargin
 
-        SequentialAnimation {
-        id: navigationLetterOpacityAnimator
-            PauseAnimation { duration: 500 }
-            OpacityAnimator {
-
-                target: navigationOverlay
-                from: navigationOverlay.opacity
-                to: 0;
-                duration: 500
-            }
-        }
-    }
-
-    Rectangle {
-    id: header
-
-        anchors {
-            top:    parent.top
-            left:   parent.left
-            right:  parent.right
-        }
-        height: vpx(100)
-        //color: theme.main
-        gradient: Gradient {
-                      GradientStop { position: 0.1; color: theme.main }
-                      GradientStop { position: 1.0; color: "transparent" }
-                  }  
-        z: 5
-
-        HeaderBar {
-        id: headercontainer
-
-            anchors.fill: parent
-        }
-        Keys.onDownPressed: {
-            sfxNav.play();
-            gamegrid.focus = true;
-            gamegrid.currentIndex = 0;
-        }
-    }
-
-    Rectangle {
-    id: footer
-
-        height: vpx(200)
-        anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
-        gradient: Gradient {
-                      GradientStop { position: 0.0; color: "transparent" }
-                      GradientStop { position: 1.0; color: "black" }
-                  }
-        visible: settings.HideButtonHelp === "No"
-        z: 5
+        onPlatformRequested: focusPlatformBar()
+        onContentRequested: activateContent()
     }
 
     Item {
-    id: gridContainer
+        id: gridContainer
 
         anchors {
-            top: header.bottom; topMargin: globalMargin
+            top: collectionControls.bottom; topMargin: vpx(8)
             left: parent.left; leftMargin: globalMargin
             right: parent.right; rightMargin: globalMargin
-            bottom: parent.bottom; bottomMargin: globalMargin
+            bottom: parent.bottom
         }
 
         GridView {
-        id: gamegrid
+            id: gamegrid
 
-            // Figuring out the aspect ratio for box art
-            property real cellHeightRatio: fakebox.paintedHeight / fakebox.paintedWidth
+            // Nessun trascinamento nativo; tastiera e puntatore usano gli stessi indici.
+            interactive: false
+            keyNavigationEnabled: true
+
+            PointerTarget {
+                parent: gamegrid
+                priority: 1
+                hoverable: false
+                clickable: false
+                wheelable: true
+                onScrolled: { if (gamegrid.count) { gamegrid.forceActiveFocus(); root.moveGridVertically(direction, true); } }
+            }
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            property bool immediateVerticalMove: false
+
+            // Calcolo delle proporzioni delle copertine
+            property real cellHeightRatio: fakebox.paintedWidth > 0 && fakebox.paintedHeight > 0 ? Math.max(0.65, Math.min(1.65, fakebox.paintedHeight / fakebox.paintedWidth)) : 1.5
             property real savedCellHeight: {
                 if (settings.GridThumbnail == "Tall") {
                     return cellWidth / settings.TallRatio;
@@ -260,11 +284,10 @@ id: root
                     return cellWidth * settings.WideRatio;
                 }
             }
-            property var sourceThumbnail: showBoxes ? "BoxArtGridItem.qml" : "../Global/DynamicGridItem.qml"
 
             Component.onCompleted: {
-                currentIndex = storedCollectionGameIndex;
-                positionViewAtIndex(currentIndex, ListView.Visible);
+                currentIndex = count ? Math.max(0, Math.min(storedCollectionGameIndex, count - 1)) : -1;
+                if (currentIndex >= 0) positionViewAtIndex(currentIndex, GridView.Contain);
             }
 
             populate: Transition {
@@ -273,32 +296,60 @@ id: root
 
             anchors {
                 top: parent.top; left: parent.left; right: parent.right;
-                bottom: parent.bottom; bottomMargin: helpMargin + vpx(40)
+                bottom: parent.bottom
             }
-            cellWidth: width / numColumns
-            cellHeight: ((showBoxes) ? cellWidth * cellHeightRatio : savedCellHeight) + titleMargin
+            cellWidth: Math.max(1, width / Math.max(1, numColumns))
+            cellHeight: Math.max(1, ((showBoxes) ? cellWidth * cellHeightRatio : savedCellHeight) + titleMargin)
+            // Usa tutta la viewport: nessun limite anticipato causato dal gradiente.
+            // Solo un piccolo margine terminale protegge il titolo a capsula.
+            bottomMargin: helpMargin + vpx(12)
             preferredHighlightBegin: vpx(0)
-            preferredHighlightEnd: gamegrid.height - helpMargin - vpx(40)
+            preferredHighlightEnd: Math.max(0, height - bottomMargin)
             highlightRangeMode: GridView.ApplyRange
-            highlightMoveDuration: 200
+            highlightMoveDuration: immediateVerticalMove || restoreGridSelection || restoreTimer.running || alignTimer.running ? 0 : 200
             highlight: highlightcomponent
             keyNavigationWraps: false
-            displayMarginBeginning: cellHeight * 2
-            displayMarginEnd: cellHeight * 2
+            displayMarginBeginning: cellHeight
+            displayMarginEnd: cellHeight
 
+            onActiveFocusChanged: if (activeFocus)
+                currentHelpbarModel = sortByIndex === 0 ? titlegridviewHelpModel : gridviewHelpModel
+            onCurrentIndexChanged: {
+                if (alignTimer.running && alignTimer.index !== currentIndex) alignTimer.stop();
+                if (currentIndex >= 0 && activeFocus && !restoreGridSelection) storedCollectionGameIndex = currentIndex;
+                debugLog("grid index=" + currentIndex + " count=" + count);
+            }
+            onCountChanged: {
+                if (!count) {
+                    currentIndex = -1;
+                    // Anche rimuovendo l'ultimo preferito, il focus torna al filtro.
+                    if (root.activeFocus && collectionControls && !collectionControls.activeFocus)
+                        collectionControls.focusFilters();
+                    return;
+                }
+                if (restoreGridSelection) restoreTimer.restart();
+                if (currentIndex < 0) currentIndex = 0;
+            }
             model: list.games
             delegate: (showBoxes) ? boxartdelegate : dynamicDelegate
 
             Component {
-            id: boxartdelegate
+                id: boxartdelegate
 
                 BoxArtGridItem {
-                    selected: GridView.isCurrentItem && root.focus
+                    selected: GridView.isCurrentItem && gamegrid.activeFocus
+                    titleViewport: gamegrid
+                    showInactiveTitle: settings.HideGridTitles !== "Yes"
                     gameData: modelData
 
                     width:      GridView.view.cellWidth
                     height:     GridView.view.cellHeight - titleMargin
-                    
+
+                    PointerTarget {
+                        priority: 10
+                        onPointed: { root.pointGame(index); }
+                        onClicked: { root.pointGame(index); root.gameActivated(); }
+                    }
                     onActivate: {
                         if (selected)
                             gameActivated();
@@ -308,8 +359,8 @@ id: root
                     onHighlighted: {
                         gamegrid.currentIndex = index;
                     }
-                    Keys.onPressed: {
-                        // Toggle favorite
+                    Keys.onPressed: { noteKeyboardInput();
+                        // Cambia preferito
                         if (api.keys.isDetails(event) && !event.isAutoRepeat) {
                             event.accepted = true;
                             sfxToggle.play();
@@ -321,16 +372,24 @@ id: root
             }
 
             Component {
-            id: dynamicDelegate
+                id: dynamicDelegate
 
                 DynamicGridItem {
-                id: dynamicdelegatecontainer
+                    id: dynamicdelegatecontainer
 
-                    selected: GridView.isCurrentItem && root.focus
+                    selected: GridView.isCurrentItem && gamegrid.activeFocus
+                    titleViewport: gamegrid
+                    showInactiveTitle: settings.HideGridTitles !== "Yes"
+                    previewPlaying: selected && !!gamegrid.highlightItem && gamegrid.highlightItem.previewPlaying
 
                     width:      GridView.view.cellWidth
                     height:     GridView.view.cellHeight - titleMargin
-                    
+
+                    PointerTarget {
+                        priority: 10
+                        onPointed: { root.pointGame(index); }
+                        onClicked: { root.pointGame(index); root.gameActivated(); }
+                    }
                     onActivated: {
                         if (selected)
                             gameActivated();
@@ -340,8 +399,8 @@ id: root
                     onHighlighted: {
                         gamegrid.currentIndex = index;
                     }
-                    Keys.onPressed: {
-                        // Toggle favorite
+                    Keys.onPressed: { noteKeyboardInput();
+                        // Cambia preferito
                         if (api.keys.isDetails(event) && !event.isAutoRepeat) {
                             event.accepted = true;
                             sfxToggle.play();
@@ -352,45 +411,81 @@ id: root
             }
 
             Component {
-            id: highlightcomponent
+                id: highlightcomponent
 
                 ItemHighlight {
+                    previewContext: "grid"
                     width: gamegrid.cellWidth
-                    height: gamegrid.cellHeight
+                    height: Math.max(1, gamegrid.cellHeight - titleMargin)
                     game: list.currentGame(gamegrid.currentIndex)
-                    selected: gamegrid.focus
+                    selected: gamegrid.activeFocus
+                    // Il player deve stare sopra la sfumatura e sotto la carta corrente.
+                    z: selected ? 9 : 0
                     boxArt: showBoxes
                 }
             }
 
-            // Manually set the navigation this way so audio can play without performance hits
-            Keys.onUpPressed: {
-                sfxNav.play();
-                if (currentIndex < numColumns) {
-                    headercontainer.focus = true;
-                    gamegrid.currentIndex = -1;
-                } else {
-                    moveCurrentIndexUp();
-                }
+            // Navigazione esplicita con effetto sonoro
+            Keys.onUpPressed: { noteKeyboardInput();
+                event.accepted = true;
+                root.moveGridVertically(-1, event.isAutoRepeat);
             }
-            Keys.onDownPressed:     { sfxNav.play(); moveCurrentIndexDown() }
-            Keys.onLeftPressed:     { sfxNav.play(); moveCurrentIndexLeft() }
-            Keys.onRightPressed:    { sfxNav.play(); moveCurrentIndexRight() }
+            Keys.onDownPressed: { noteKeyboardInput();
+                event.accepted = true;
+                root.moveGridVertically(1, event.isAutoRepeat);
+            }
+            Keys.onLeftPressed: { noteKeyboardInput(); debugLog("grid move left from " + currentIndex); sfxNav.play(); moveCurrentIndexLeft() }
+            Keys.onRightPressed: { noteKeyboardInput(); debugLog("grid move right from " + currentIndex); sfxNav.play(); moveCurrentIndexRight() }
         }
 
-    // MouseArea { width: parent.width ; height: parent.height ; onWheel: {} drag.target: gridContainer; }
+    }
 
-	}
+    EmptyCollection {
+        anchors.top: gridContainer.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: helpMargin
+        visible: gamegrid.count === 0
+        favoritesOnly: showFavs
+        sourceCount: list.sourceCount
+        z: 3
+    }
 
-    Keys.onReleased: {
-        // Scroll Down
+    PointerScrollBar {
+        view: gamegrid
+        x: vpx(4)
+        y: gridContainer.y
+        width: Math.max(vpx(12), globalMargin - vpx(8))
+        height: Math.max(0, gridContainer.height - helpMargin)
+    }
+
+    // I gradienti appartengono alla griglia, non al livello globale sopra il focus.
+    GridScrollFade {
+        view: gamegrid
+        // Il residuo della riga tagliata limita la sfumatura: la riga
+        // successiva, se interamente visibile, non viene mai oscurata.
+        readonly property real remaining: Utils.gridClippedRowRemaining(
+            gamegrid.contentY, gamegrid.originY, gamegrid.cellHeight, vpx(2))
+        animateTopFade: false
+        topFadeEnabled: remaining > 0
+        topFadeHeight: Math.min(vpx(72), remaining)
+        topFadeStrength: Math.min(1, remaining / Math.max(1, vpx(12)))
+        viewport: Qt.rect(gridContainer.x + gamegrid.x,
+                          gridContainer.y + gamegrid.y,
+                          gamegrid.width, gamegrid.height)
+        z: 2
+    }
+
+    Keys.onReleased: { noteKeyboardInput();
+        // Scorri in avanti
         if (api.keys.isPageDown(event) && !event.isAutoRepeat) {
             event.accepted = true;
             isRightTriggerPressed = false;
             return;
         }
 
-        // Scroll Up
+        // Scorri indietro
         if (api.keys.isPageUp(event) && !event.isAutoRepeat) {
             event.accepted = true;
             isLeftTriggerPressed = false;
@@ -398,43 +493,42 @@ id: root
         }
     }
 
-    Keys.onPressed: {
-        // Accept
-        if (api.keys.isAccept(event) && !event.isAutoRepeat) {
+    Keys.onPressed: { noteKeyboardInput();
+        // Conferma
+        if (api.keys.isAccept(event)) {
             event.accepted = true;
-            if (gamegrid.focus) {
+            if (event.isAutoRepeat) return;
+            if (gamegrid.activeFocus) {
                 gameActivated();
             } else {
-                gamegrid.currentIndex = 0;
-                gamegrid.focus = true;
+                activateContent();
             }
             return;
         }
 
-        // Back
+        // Indietro
         if (api.keys.isCancel(event) && !event.isAutoRepeat) {
             event.accepted = true;
-            if (gamegrid.focus) {
-                previousScreen();
-            } else {
-                gamegrid.focus = true;
-            }
+            if (gamegrid.activeFocus) {
+                sfxBack.play();
+                collectionControls.focusFilters();
+            } else backToPlatformBar();
             return;
         }
 
-        // Details
-        if (api.keys.isFilters(event) && !event.isAutoRepeat) {
+        // Dettagli
+        if (gamegrid.activeFocus && api.keys.isFilters(event) && !event.isAutoRepeat) {
             event.accepted = true;
             sfxToggle.play();
-            gamegrid.currentIndex = 0;
+            gamegrid.currentIndex = gamegrid.count ? 0 : -1;
             cycleSort();
-        // FIX: do not mutate ListModel structure (prevents DelegateModel crash)
-        // Keep models static and only switch reference
-        if (sortByIndex == 0) {
-            currentHelpbarModel = titlegridviewHelpModel;
-        } else {
-            currentHelpbarModel = gridviewHelpModel;
-        }
+        // Non modificare la struttura di ListModel: può causare crash in DelegateModel
+        // Mantiene statici i modelli e cambia solo il riferimento
+            if (sortByIndex == 0) {
+                currentHelpbarModel = titlegridviewHelpModel;
+            } else {
+                currentHelpbarModel = gridviewHelpModel;
+            }
             if (sortByIndex == 3) {
                 orderBy = Qt.DescendingOrder;
             } else {
@@ -443,54 +537,50 @@ id: root
             return;
         }
 
-        // Scroll Down
+        // Scorri in avanti
         if (api.keys.isPageDown(event) && !event.isAutoRepeat) {
             event.accepted = true;
             isRightTriggerPressed = navigateToNextLetter(+1) ? true : isRightTriggerPressed;
             return;
         }
 
-        // Scroll Up
+        // Scorri indietro
         if (api.keys.isPageUp(event) && !event.isAutoRepeat) {
             event.accepted = true;
             isLeftTriggerPressed = navigateToNextLetter(-1) ? true : isLeftTriggerPressed;
             return;
         }
 
-        // Next collection
+        // Collezione successiva
         if (api.keys.isNextPage(event) && !event.isAutoRepeat) {
             event.accepted = true;
+            if (!api.collections.count) return;
             if (currentCollectionIndex < api.collections.count-1)
                 currentCollectionIndex++;
             else
                 currentCollectionIndex = 0;
 
-            gamegrid.currentIndex = 0;
+            resetCollection();
             sfxToggle.play();
-
-            // Reset our cached sorted games
-            sortedGames = null;
             return;
         }
 
-        // Previous collection
+        // Collezione precedente
         if (api.keys.isPrevPage(event) && !event.isAutoRepeat) {
             event.accepted = true;
+            if (!api.collections.count) return;
             if (currentCollectionIndex > 0)
                 currentCollectionIndex--;
             else
                 currentCollectionIndex = api.collections.count-1;
 
-            gamegrid.currentIndex = 0;
+            resetCollection();
             sfxToggle.play();
-
-            // Reset our cached sorted games
-            sortedGames = null;
             return;
         }
     }
 
-    // Helpbar buttons
+    // Pulsanti della barra comandi
     ListModel {
         id: gridviewHelpModel
 
@@ -541,10 +631,10 @@ id: root
         }
     }
 
-    onFocusChanged: {
-        if (focus) {
+    onActiveFocusChanged: {
+        if (activeFocus) {
             if (sortByIndex == 0) { currentHelpbarModel = titlegridviewHelpModel; } else { currentHelpbarModel = gridviewHelpModel; }
-            gamegrid.focus = true;
+            if (gamegrid.count) gamegrid.focus = true;
         }
     }
 }

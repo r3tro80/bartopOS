@@ -1,5 +1,5 @@
 // gameOS theme
-// Copyright (C) 2018-2020 Seth Powell 
+// Copyright (C) 2018-2020 Seth Powell
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -14,12 +14,10 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-import QtQuick 2.3
-import QtQuick.Layouts 1.11
-import "../Lists"
+import QtQuick 2.7
 
 FocusScope {
-id: root
+    id: root
 
     property var collectionData
     property int itemWidth: vpx(150)
@@ -30,65 +28,119 @@ id: root
     property alias model: collectionList.model
     property alias delegate: collectionList.delegate
     property alias collectionList: collectionList
-    property var search
+    property bool showInactiveTitles: true
+    property real topInset: 0
+    property var collectionModel
+    // Solo le raccolte Home abilitano l'avvio diretto.
+    property bool launchOnSelect: false
+
+    // Solo la Home abilita il gradiente tra i delegate delle raccolte.
+    // Le raccolte di GameView conservano il comportamento precedente.
+    property var verticalFadeView: null
+    property bool verticalFadeActive: false
+    property real verticalFadeFooterInset: 0
 
     signal activate(int activeIndex)
     signal activateSelected
     signal listHighlighted
 
-    Text {
-    id: collectiontitle
+    // Selezione della riga prima dell'indice, anche quando era inattiva.
+    function pointGame(index) {
+        if (!collectionList.activeFocus || collectionList.currentIndex !== index) {
+            collectionList.savedIndex = index;
+            if (!collectionList.activeFocus) listHighlighted();
+            collectionList.forceActiveFocus();
+            collectionList.currentIndex = index;
+        }
+    }
 
-        text: collectionData.name
+    // Risolve il gioco nel modello della riga prima di salvare o avviare.
+    function activateGame() {
+        var game = collectionModel ? collectionModel.currentGame(collectionList.currentIndex) : null;
+        if (!game) return;
+        activateSelected();
+        if (launchOnSelect) {
+            sfxAccept.play();
+            launchGame(game);
+        } else {
+            gameDetails(game);
+        }
+    }
+
+    Text {
+        id: collectiontitle
+
+        text: collectionData ? collectionData.name : ""
         font.family: subtitleFont.name
         font.pixelSize: vpx(18)
         font.bold: true
         color: theme.text
         opacity: root.focus ? 1 : 0.2
-        anchors { left: parent.left; leftMargin: vpx(10) }
+        anchors { top: parent.top; topMargin: root.topInset; left: parent.left; leftMargin: vpx(10) }
+    }
+
+    PointerScrollBar {
+        view: collectionList
+        horizontal: true
+        x: 0
+        y: root.height - mouseScrollSpace
+        width: root.width
+        height: mouseScrollSpace
     }
 
     ListView {
-    id: collectionList
+        id: collectionList
+
+        // Nessun trascinamento nativo; tastiera e puntatore usano gli stessi indici.
+        interactive: false
+        keyNavigationEnabled: true
 
         focus: root.focus
         anchors {
             top: collectiontitle.bottom; topMargin: vpx(10)
-            left: parent.left; 
+            left: parent.left;
             right: parent.right;
-            bottom: parent.bottom
+            bottom: parent.bottom; bottomMargin: mouseScrollSpace
         }
         spacing: vpx(5)
         orientation: ListView.Horizontal
         preferredHighlightBegin: vpx(0)
         preferredHighlightEnd: parent.width - vpx(60)
         highlightRangeMode: ListView.ApplyRange
-        snapMode: ListView.SnapOneItem 
+        snapMode: ListView.SnapOneItem
         highlightMoveDuration: 100
         highlight: highlightcomponent
         displayMarginEnd: itemWidth*2
         keyNavigationWraps: true
-        
+
         property int savedIndex: 0
         onFocusChanged: {
             if (focus)
                 currentIndex = savedIndex;
             else {
-                savedIndex = currentIndex;
+                if (currentIndex >= 0) savedIndex = currentIndex;
                 currentIndex = -1;
             }
-                
+
         }
 
         currentIndex: focus ? savedIndex : -1
         Component.onCompleted: positionViewAtIndex(savedIndex, ListView.Visible)
 
-        model: search.games ? search.games : api.allGames
+        model: collectionModel && collectionModel.games ? collectionModel.games : api.allGames
         delegate: DynamicGridItem {
-            selected: ListView.isCurrentItem && collectionList.focus
+            titleViewport: collectionList
+            showInactiveTitle: root.showInactiveTitles
+            selected: ListView.isCurrentItem && collectionList.activeFocus
+            previewPlaying: selected && !!collectionList.highlightItem && collectionList.highlightItem.previewPlaying
             width: itemWidth
             height: itemHeight
-            
+
+            PointerTarget {
+                priority: 10
+                onPointed: { root.pointGame(index); }
+                onClicked: { root.pointGame(index); root.activateGame(); }
+            }
             onHighlighted: {
                 collectionList.savedIndex = index;
                 collectionList.currentIndex = index;
@@ -97,8 +149,7 @@ id: root
 
             onActivated: {
                 if (selected) {
-                    activateSelected();
-                    gameDetails(search.currentGame(currentIndex));
+                    root.activateGame();
                 } else {
                     activate(index);
                     collectionList.currentIndex = index;
@@ -107,18 +158,69 @@ id: root
         }
 
         Component {
-        id: highlightcomponent
+            id: highlightcomponent
 
             ItemHighlight {
-                width: collectionList.cellWidth
-                height: collectionList.cellHeight
-                game: search ? search.currentGame(collectionList.currentIndex) : ""
-                selected: collectionList.focus
+                previewContext: root.verticalFadeView ? "home: " + root.title : "related: " + root.title
+                width: itemWidth
+                height: itemHeight
+                game: collectionModel ? collectionModel.currentGame(collectionList.currentIndex) : ""
+                selected: collectionList.activeFocus
+                // In Home il video attivo deve essere sopra il gradiente (z=5)
+                // e sotto la carta con focus (z=10).
+                z: root.verticalFadeActive && selected ? 9 : 0
             }
         }
 
-        Keys.onLeftPressed: { sfxNav.play(); collectionList.decrementCurrentIndex() }
-        Keys.onRightPressed: { sfxNav.play(); collectionList.incrementCurrentIndex() }
+        // Il piano segue le coordinate della viewport verticale della Home,
+        // anche mentre la Lista orizzontale scorre. Rimane sotto la carta attiva.
+        Item {
+            id: rowFade
+            parent: collectionList.contentItem
+            x: collectionList.contentX - root.x
+            y: collectionList.contentY - collectionList.y
+            width: root.verticalFadeView ? root.verticalFadeView.width : root.width
+            height: root.height
+            clip: true
+            z: 5
+            visible: !!root.verticalFadeView && root.enabled && root.verticalFadeActive
+
+            readonly property real rowTop: root.verticalFadeView ?
+                root.y - root.verticalFadeView.contentY : 0
+            readonly property real pageViewportHeight: root.verticalFadeView ?
+                root.verticalFadeView.height : 0
+            readonly property real edgeHeight: Math.max(0, Math.min(vpx(72), pageViewportHeight / 2))
+
+            Rectangle {
+                y: -rowFade.rowTop
+                width: parent.width
+                height: rowFade.edgeHeight
+                gradient: Gradient {
+                    GradientStop { position: 0; color: theme.main }
+                    GradientStop { position: 1; color: "transparent" }
+                }
+            }
+
+            // Origine identica al gradiente esterno, indipendente dalla riga.
+            HelpFade {
+                anchors.bottomMargin: rowFade.rowTop + rowFade.height -
+                    rowFade.pageViewportHeight - root.verticalFadeFooterInset
+            }
+
+            Rectangle {
+                y: rowFade.pageViewportHeight - rowFade.edgeHeight - rowFade.rowTop
+                width: parent.width
+                height: rowFade.edgeHeight
+                visible: helpMargin === 0
+                gradient: Gradient {
+                    GradientStop { position: 0; color: "transparent" }
+                    GradientStop { position: 1; color: theme.footer }
+                }
+            }
+        }
+
+        Keys.onLeftPressed: { noteKeyboardInput(); sfxNav.play(); collectionList.decrementCurrentIndex() }
+        Keys.onRightPressed: { noteKeyboardInput(); sfxNav.play(); collectionList.incrementCurrentIndex() }
     }
 
 }

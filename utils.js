@@ -14,57 +14,9 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-// This file contains some helper scripts for formatting data
-
-
-// For multiplayer games, show the player count as '1-N'
-function formatPlayers(playerCount) {
-    if (playerCount === 1)
-        return playerCount
-
-    return "1-" + playerCount;
-}
-
-
-// Show dates in Y-M-D format
-function formatDate(date) {
-    return Qt.formatDate(date, "yyyy-MM-dd");
-}
-
-
-// Show last played time as text. Based on the code of the default Pegasus theme.
-// Note to self: I should probably move this into the API.
-function formatLastPlayed(lastPlayed) {
-    if (isNaN(lastPlayed))
-        return "never";
-
-    var now = new Date();
-
-    var elapsedHours = (now.getTime() - lastPlayed.getTime()) / 1000 / 60 / 60;
-    if (elapsedHours < 24 && now.getDate() === lastPlayed.getDate())
-        return "today";
-
-    var elapsedDays = Math.round(elapsedHours / 24);
-    if (elapsedDays <= 1)
-        return "yesterday";
-
-    return elapsedDays + " days ago"
-}
-
-
-// Display the play time (provided in seconds) with text.
-// Based on the code of the default Pegasus theme.
-// Note to self: I should probably move this into the API.
-function formatPlayTime(playTime) {
-    var minutes = Math.ceil(playTime / 60)
-    if (minutes <= 90)
-        return Math.round(minutes) + " minutes";
-
-    return parseFloat((minutes / 60).toFixed(1)) + " hours"
-}
-
-// Process the platform name to make it friendly for the logo
-// Unfortunately necessary for LaunchBox
+// Funzioni condivise di supporto
+// Normalizza il nome della piattaforma per la scelta del logo
+// Compatibilità con i nomi LaunchBox
 function processPlatformName(platform) {
   switch (platform) {
     case "panasonic 3do":
@@ -269,17 +221,19 @@ function processButtonArt(button) {
   }
 
   var i;
-  for (i = 0; buttonModel.length; i++) {
+  for (i = 0; buttonModel && i < buttonModel.length; i++) {
     if (buttonModel[i].name().includes("Gamepad")) {
-      var buttonValue = buttonModel[i].key.toString(16)
-      return buttonValue.substring(buttonValue.length-1, buttonValue.length);
+      // L'ultima cifra esadecimale rappresenta il pulsante; i file sono decimali.
+      var buttonValue = buttonModel[i].key.toString(16);
+      var buttonNumber = parseInt(buttonValue.slice(-1), 16);
+      return buttonNumber >= 0 && buttonNumber <= 11 ? String(buttonNumber) : "";
     }
   }
+  return "";
 }
 
 function steamAppID (gameData) {
-  var str = gameData.assets.boxFront.split("header");
-  return str[0];
+  return String(gameData.assets.boxFront).replace(/header\.jpg(?:[?#].*)?$/i, "").replace(/\/$/, "");
 }
 
 function steamBoxArt(gameData) {
@@ -292,11 +246,6 @@ function steamLogo(gameData) {
 
 function steamHero(gameData) {
   return steamAppID(gameData) + "/library_hero.jpg"
-}
-
-// Just use boxFront?
-function steamHeader(gameData) {
-  return steamAppID(gameData) + "/header.jpg"
 }
 
 function boxArt(data) {
@@ -334,86 +283,257 @@ function logo(data) {
 }
 
 function fanArt(data) {
-  if (data != null) {
-    if (data.assets.boxFront.includes("/header.jpg")) 
-      return steamHero(data);
-    else {
-      if (data.assets.background != "")
-        return data.assets.background;
-      else if (data.assets.screenshots[0])
-        return data.assets.screenshots[0];
+  if (!data || !data.assets) return "";
+  var assets = data.assets;
+  if (String(assets.boxFront || "").includes("/header.jpg")) return steamHero(data);
+  return assets.background || (assets.screenshots && assets.screenshots[0]) || "";
+}
+
+// Escapa i caratteri speciali affinché la ricerca sia letterale.
+function escapeRegExp(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// Raggruppa i titoli non latini o numerici sotto il simbolo #.
+function titleGroup(title) {
+  var letter = String(title || "").toLowerCase().charAt(0);
+  return /^[a-z]$/.test(letter) ? letter : "#";
+}
+
+// Cerca una lettera diversa nel modello effettivamente visualizzato.
+// Al massimo due scansioni: non usa cache obsolete né cicli senza limite.
+function nextGroupIndex(titles, current, direction) {
+  var count = titles.length;
+  if (!count) return -1;
+  if (current < 0 || current >= count) return 0;
+  var group = titleGroup(titles[current]);
+  for (var step = 1; step < count; step++) {
+    var candidate = (current + (direction > 0 ? step : -step) + count) % count;
+    if (titleGroup(titles[candidate]) !== group) {
+      // Il salto seleziona il primo gioco del gruppo nell'ordine corrente.
+      while (candidate > 0 && titleGroup(titles[candidate - 1]) === titleGroup(titles[candidate]))
+        candidate--;
+      return candidate;
     }
   }
-  return "";
+  return current;
 }
 
-// Place Steam collections at the beginning of the list
-function reorderCollection(model) {
-  for(var i=0; i<model.count; i++) {
-    if (model.get(i).name == "Steam") {
-      model.move(i,0);
-      return model;
-    }
+// Campionamento senza ripetizioni, limitato alla dimensione della libreria.
+function sampleIndices(count, limit, random) {
+  var selected = {};
+  var n = Math.min(count, Math.max(0, Math.floor(limit)));
+  for (var i = count - n; i < count; i++) {
+    var pick = Math.floor(random() * (i + 1));
+    selected[selected[pick] ? i : pick] = true;
   }
-  return model;
+  return selected;
 }
 
-// Shuffle function
-function shuffle(model){
-  var currentIndex = model.count, temporaryValue, randomIndex;
-
-  // While there remain elements to shuffle...
-  while (0 !== currentIndex) {
-      // Pick a remaining element...
-      randomIndex = Math.floor(Math.random() * currentIndex)
-      currentIndex -= 1
-      // And swap it with the current element.
-      // the dictionaries maintain their reference so a copy should be made
-      // https://stackoverflow.com/a/36645492/6622587
-      temporaryValue = JSON.parse(JSON.stringify(model.get(currentIndex)))
-      model.set(currentIndex, model.get(randomIndex))
-      model.set(randomIndex, temporaryValue);
-  }
-  
-  return model;
-}
-
-function uniqueGameValues(fieldName) {
-  const set = new Set();
-  api.allGames.toVarArray().forEach(game => {
-      game[fieldName].forEach(v => set.add(v));
+// Ordine condiviso tra GameView e List, con ordine stabile dei percorsi.
+function gameMedia(game) {
+  var result = [];
+  if (!game || !game.assets) return result;
+  [game.assets.screenshotList, game.assets.videoList, game.assets.backgroundList].forEach(function(list) {
+    if (list) list.forEach(function(value) {
+      if (value) result.push(value);
+    });
   });
-  return [...set.values()].sort();
+  return result;
 }
 
-function uniqueValuesArray(fieldName) {
-  let arr = [];
-  var allGames = api.allGames.toVarArray();
-  for(var i=0;i<allGames.length;i++) {
-    arr.push(allGames[i][fieldName]);
+// Sceglie una sola immagine di sfondo; None evita anche il caricamento.
+function detailBackground(game, type) {
+  if (!game || !game.assets || type === "None") return "";
+  var screenshots = game.assets.screenshotList || [];
+  var backgrounds = game.assets.backgroundList || [];
+  if (type === "Screenshot") return screenshots[0] || "";
+  if (type === "Video") return screenshots[0] || fanArt(game) || backgrounds[0] || "";
+  return fanArt(game) || backgrounds[0] || "";
+}
+
+// Porzione visibile della sola riga tagliata in alto. Origine e altezza
+// arrivano dalla GridView, non dall'indice selezionato.
+function gridClippedRowRemaining(contentY, originY, cellHeight, tolerance) {
+  if (!isFinite(contentY) || !isFinite(originY) || !isFinite(cellHeight) || cellHeight <= 0)
+    return 0;
+  var offset = Math.max(0, contentY - originY);
+  var remainder = offset % cellHeight;
+  var epsilon = Math.max(0, tolerance || 0);
+  if (remainder <= epsilon || cellHeight - remainder <= epsilon)
+    return 0;
+  return cellHeight - remainder;
+}
+
+// Identità persistente: percorsi completi (anche per giochi multidisco).
+// Nelle versioni senza API files, titolo e collezioni sono il ripiego.
+function gameIdentity(game) {
+  if (!game) return "";
+  var paths = [];
+  try {
+    var files = game.files;
+    var count = files ? Number(files.count !== undefined ? files.count : files.length) || 0 : 0;
+    for (var i = 0; i < count; i++) {
+      var file = typeof files.get === "function" ? files.get(i) : files[i];
+      if (!file || !file.path) continue;
+      var path = String(file.path).replace(/\\/g, "/");
+      if (/^(?:[a-z]:\/|file:\/\/\/[a-z]:\/|\/\/)/i.test(path)) path = path.toLowerCase();
+      if (paths.indexOf(path) < 0) paths.push(path);
+    }
+  } catch (error) {
+    // Le API files sono sperimentali: non impedire l'avvio.
   }
-  return arr;
-}
-
-function shuffleArray(array) {
-  var currentIndex = array.length, temporaryValue, randomIndex;
-
-  // While there remain elements to shuffle...
-  while (0 !== currentIndex) {
-
-      // Pick a remaining element...
-      randomIndex = Math.floor(Math.random() * currentIndex);
-      currentIndex -= 1;
-
-      // And swap it with the current element.
-      temporaryValue = array[currentIndex];
-      array[currentIndex] = array[randomIndex];
-      array[randomIndex] = temporaryValue;
+  paths.sort();
+  var title = String(game.title || "");
+  if (paths.length) return JSON.stringify(["files", paths]);
+  var collections = [];
+  var model = game.collections;
+  if (model) {
+    var n = Number(model.count !== undefined ? model.count : model.length) || 0;
+    for (var j = 0; j < n; j++) {
+      var collection = typeof model.get === "function" ? model.get(j) : model[j];
+      if (collection) collections.push(String(collection.name || collection.shortName || ""));
+    }
   }
-
-  return array;
+  return JSON.stringify(["title", title, collections.sort()]);
 }
 
-function returnRandom(array) {
-  return array[Math.floor(Math.random() * array.length)];
+// L'indice acceleratore è accettato soltanto se corrisponde all'identità.
+function findGameIndex(count, getGame, identity, hint) {
+  if (!identity) return -1;
+  if (hint >= 0 && hint < count && gameIdentity(getGame(hint)) === identity) return hint;
+  var found = -1;
+  for (var i = 0; i < count; i++) {
+    if (gameIdentity(getGame(i)) !== identity) continue;
+    if (found >= 0) return -1;
+    found = i;
+  }
+  return found;
+}
+
+// Il campione è generato all'inizio della sessione e persistito al lancio.
+function createHomeSession(model, limit, previous, random) {
+  var n = Math.min(50, Math.max(1, Number(limit) || 15));
+  var publishers = [], genres = [];
+  for (var i = 0; i < model.count; i++) {
+    var game = model.get(i);
+    if (!game) continue;
+    if (game.publisher) publishers.push(String(game.publisher));
+    if (game.genreList && game.genreList.length && game.genreList[0])
+      genres.push(String(game.genreList[0]).toLowerCase());
+  }
+  var selected = sampleIndices(model.count, n, random);
+  var keys = [], hints = [];
+  Object.keys(selected).forEach(function(index) {
+    var key = gameIdentity(model.get(Number(index)));
+    if (key) {
+      keys.push(key);
+      hints.push(Number(index));
+    }
+  });
+  return {
+    limit: n,
+    publisher: previous ? previous.publisher : publishers[Math.floor(random() * publishers.length)] || "",
+    genre: previous ? previous.genre : genres[Math.floor(random() * genres.length)] || "",
+    recommended: keys,
+    hints: hints
+  };
+}
+
+// Una scansione per ricostruire il campione, non una ricerca per delegate.
+function homeSampleIndices(model, identities, hints) {
+  var wanted = Object.create(null), result = {};
+  (identities || []).forEach(function(key) { if (key) wanted[key] = true; });
+  var remaining = Object.keys(wanted).length;
+  // Normalmente l'ordine non cambia: verifica i pochi indici salvati.
+  (identities || []).forEach(function(key, position) {
+    var index = hints ? hints[position] : -1;
+    if (wanted[key] && index >= 0 && index < model.count &&
+        gameIdentity(model.get(index)) === key) {
+      result[index] = true;
+      delete wanted[key];
+      remaining--;
+    }
+  });
+  // Se la libreria è stata riordinata risolvi solo gli elementi mancanti.
+  for (var i = 0; i < model.count && remaining > 0; i++) {
+    var key = gameIdentity(model.get(i));
+    if (wanted[key]) {
+      result[i] = true;
+      delete wanted[key];
+      remaining--;
+    }
+  }
+  return result;
+}
+
+
+// Al rientro, dopo positionViewAtIndex(Contain), proteggi il bordo e
+// la capsula del titolo con un piccolo margine verticale. Usa la
+// geometria effettiva del delegate e rispetta i limiti della lista.
+function ensureRestoredBottomPadding(view, rowHeight, padding) {
+    var item = view.currentItem;
+    if (!item || rowHeight <= 0 || view.height <= 0) return;
+    var minimum = view.originY - (view.topMargin || 0);
+    var maximum = Math.max(minimum,
+        view.originY + view.contentHeight - view.height + (view.bottomMargin || 0));
+    // La posizione relativa reale include gli eventuali spostamenti di Qt.
+    var top = typeof item.mapToItem === "function" ?
+        item.mapToItem(view, 0, 0).y + view.contentY : item.y;
+    var usable = Math.max(1, view.height - padding);
+    var needed = top + Math.min(rowHeight, usable) - usable;
+    var target = Math.max(view.contentY, needed);
+    // Se il bordo superiore è uscito, privilegia l'intera riga.
+    if (top < target) target = top;
+    view.contentY = Math.max(minimum, Math.min(target, maximum));
+}
+
+// Larghezza della lista: quattro proporzioni e default sicuro.
+function listWidthRatio(value) {
+    var widths = {"20%": 0.2, "30%": 0.3, "40%": 0.4, "50%": 0.5};
+    return widths.hasOwnProperty(value) ? widths[value] : 0.3;
+}
+
+// Preferisce la piattaforma di provenienza quando il gioco appartiene
+// anche a quella raccolta; altrimenti usa una piattaforma del gioco.
+function collectionIndexForGame(game, collections, preferred) {
+    var members = game && game.collections;
+    if (!members || !collections) return preferred;
+    var first = -1;
+    for (var c = 0; c < collections.count; c++) {
+        var candidate = collections.get(c);
+        for (var m = 0; m < members.count; m++) {
+            var member = members.get(m);
+            if (candidate === member || (candidate && member &&
+                ((candidate.name && candidate.name === member.name) ||
+                 (candidate.shortName && candidate.shortName === member.shortName)))) {
+                if (c === preferred) return c;
+                if (first < 0) first = c;
+                break;
+            }
+        }
+    }
+    return first >= 0 ? first : preferred;
+}
+
+
+// Posizione normalizzata della scrollbar: nessuna divisione per zero.
+function scrollOffset(position, grabOffset, travel, range) {
+  if (!(travel > 0) || !(range > 0)) return 0;
+  return Math.max(0, Math.min(1, (position - grabOffset) / travel)) * range;
+}
+
+// Primo titolo per ciascun gruppo nel modello attualmente filtrato.
+function letterGroups(titles) {
+  var groups = {};
+  for (var i = 0; i < titles.length; i++) {
+    var key = titleGroup(titles[i]).toUpperCase();
+    if (!groups.hasOwnProperty(key)) groups[key] = i;
+  }
+  return groups;
+}
+
+// Altezza residua del pannello List dopo aver riservato pulsanti e media.
+function listHeroSpace(viewport, actions, media, safety) {
+  return Math.max(0, viewport - actions - media - safety);
 }

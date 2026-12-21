@@ -1,5 +1,5 @@
 // gameOS theme
-// Copyright (C) 2018-2020 Seth Powell 
+// Copyright (C) 2018-2020 Seth Powell
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -14,79 +14,50 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-import QtQuick 2.0
+import QtQuick 2.7
+import "../Global"
 import QtGraphicalEffects 1.0
 
 Item {
-id: root
+    id: root
 
     signal activated
     signal highlighted
 
     property string mediaItem: ""
     property bool selected
-    property bool isVideo: mediaItem.includes(".mp4") || mediaItem.includes(".webm")
+    property real inactiveOpacity: 0.7
+    property bool isVideo: /\.(mp4|webm)([?#].*)?$/i.test(mediaItem)
 
-    scale: selected ? 1.05 : 1
-    Behavior on scale { NumberAnimation { duration: 100 } }
     z: selected ? 10 : 1
 
-    Image {
-    id: border
-
-        anchors.fill: parent
-        source: "../assets/images/gradient.png"
-        visible: selected
-        asynchronous: true
-
-        /*Rectangle {
-        id: titlecontainer
-
-            width: bubbletitle.contentWidth + vpx(20)
-            height: bubbletitle.contentHeight + vpx(8)
-            color: theme.secondary
-            anchors {
-                top: border.bottom; topMargin: vpx(5)
-            }
-            anchors.horizontalCenter: parent.horizontalCenter
-            radius: height/2
-
-            Text {
-            id: bubbletitle
-
-                text: isVideo ? "Video" : "Screenshot"
-                color: theme.text
-                font {
-                    family: subtitleFont.name
-                    pixelSize: vpx(14)
-                    bold: true
-                }
-                elide: Text.ElideRight
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.verticalCenter: parent.verticalCenter
-            }
-        }*/
-    }
-
-    Image {
-    id: bg
+    Item {
+        id: bg
 
         anchors.fill: parent
         anchors.margins: vpx(4)
-        source: isVideo ? "" : mediaItem
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: true
+        clip: true
+
+        RoundedArtwork {
+            anchors.fill: parent
+            source: root.isVideo ? "" : root.mediaItem
+            fillMode: Image.PreserveAspectCrop
+            sourceSize: Qt.size(width, height)
+            asynchronous: true
+        }
 
         Rectangle {
-        id: videopreview
+            id: videopreview
 
             anchors.fill: parent
             color: theme.secondary
+            radius: vpx(12)
+            antialiasing: true
             visible: isVideo
         }
 
         Image {
-        id: iconFill
+            id: iconFill
 
             anchors.fill: parent
             source: "../assets/images/gradient.png"
@@ -96,11 +67,11 @@ id: root
         }
 
         Image {
-        id: mask
+            id: mask
 
             source: "../assets/images/icon_mediaplayer.svg"
             anchors.centerIn: parent
-            width: vpx(150); height: width
+            width: Math.min(vpx(150), parent.width * 0.85, parent.height * 0.85); height: width
             sourceSize: Qt.size(parent.width, parent.height)
             smooth: true
             fillMode: Image.PreserveAspectFit
@@ -110,36 +81,45 @@ id: root
 
         OpacityMask {
             anchors.fill: mask
-            anchors.margins: vpx(30)
+            anchors.margins: mask.width * 0.2
             source: iconFill
             maskSource: mask
-            visible: isVideo
+            visible: isVideo && !theme.light
+        }
+
+        ThemedIcon {
+            anchors.fill: mask
+            anchors.margins: mask.width * 0.2
+            iconSource: "../assets/images/icon_mediaplayer.svg"
+            tintColor: theme.text
+            visible: isVideo && theme.light
         }
 
         Rectangle {
             anchors.fill: parent
             color: "black"
-            opacity: selected ? 0 : 0.7
+            radius: vpx(12)
+            antialiasing: true
+            opacity: selected ? 0 : root.inactiveOpacity
             z: selected ? 0 : 10
         }
-        
+
     }
-    
-    // List specific input
-    Keys.onPressed: {
-        // Accept
+
+    FocusOutline {
+        anchors.fill: bg
+        focused: root.selected
+        cornerRadius: vpx(12)
+        z: 20
+    }
+
+    // Gestione input della lista
+    Keys.onPressed: { noteKeyboardInput();
+        // Conferma
         if (api.keys.isAccept(event) && !event.isAutoRepeat) {
             event.accepted = true;
-            activated();        
+            activated();
         }
     }
 
-    // Mouse/touch functionality
-    /*MouseArea {
-        anchors.fill: parent
-        hoverEnabled: settings.MouseHover == "Yes"
-        onEntered: { sfxNav.play(); highlighted(); }
-        onExited: {}
-        onClicked: activated();
-    }*/
 }

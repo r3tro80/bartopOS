@@ -1,5 +1,5 @@
 // gameOS theme
-// Copyright (C) 2018-2020 Seth Powell 
+// Copyright (C) 2018-2020 Seth Powell
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -14,25 +14,30 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-import QtQuick 2.0
-import QtQuick.Layouts 1.11
+import QtQuick 2.7
+import "../utils.js" as Utils
 
 Item {
-id: root
+    id: root
 
     Component {
         id: buttonhelpDelegate
         Row {
             spacing: 10
-            Image {
-                source: if (settings.HelpButtonsStyle === "Arcade") { "../assets/images/controller/" + processButtonArt(button) + "-arcade.png";
-                    } else { "../assets/images/controller/" + processButtonArt(button) + ".png"; }
+            ThemedIcon {
+                property string buttonCode: Utils.processButtonArt(button)
+                iconSource: !buttonCode ? "" : "../assets/images/controller/" + buttonCode
+                        + (settings.HelpButtonsStyle === "Arcade" ? "-arcade.png" : "-gamepad.png")
                 width: vpx(30)
                 height: vpx(30)
                 asynchronous: true
             }
-            Text { 
-                text: name
+            Text {
+                // Home e Grid usano preferenze indipendenti; modelli statici.
+                text: name === "Select game" ?
+                      (settings.HomeGameAction === "Launch game" ? "Launch game" : "View details") :
+                      (name === "View details" && settings.GridGameAction === "Launch game" ?
+                       "Launch game" : name)
                 font.family: subtitleFont.name
                 font.pixelSize: vpx(16)
                 color: theme.text
@@ -43,6 +48,9 @@ id: root
     }
 
     ListView {
+        // Nessun trascinamento nativo; tastiera e puntatore usano gli stessi indici.
+        interactive: false
+        keyNavigationEnabled: true
         anchors.fill: parent
         model: currentHelpbarModel
         delegate: buttonhelpDelegate
@@ -53,46 +61,4 @@ id: root
 
     visible: currentHelpbarModel ? true : false
 
-    // Processes the button and will display the correct art based on the button mappings set in Pegasus
-    // Necessary as we can't use script in the ListModel
-    function processButtonArt(button) {
-        var buttonModel;
-        switch (button) {
-            case "accept":
-            buttonModel = api.keys.accept;
-            break;
-            case "cancel":
-            buttonModel = api.keys.cancel;
-            break;
-            case "filters":
-            buttonModel = api.keys.filters;
-            break;
-            case "details":
-            buttonModel = api.keys.details;
-            break;
-            case "nextPage":
-            buttonModel = api.keys.nextPage;
-            break;
-            case "prevPage":
-            buttonModel = api.keys.prevPage;
-            break;
-            case "pageUp":
-            buttonModel = api.keys.pageUp;
-            break;
-            case "pageDown":
-                buttonModel = api.keys.pageDown;
-                break;
-            default:
-            buttonModel = api.keys.accept;
-        }
-
-        var i;
-        for (i = 0; buttonModel.length; i++) {
-            if (buttonModel[i].name().includes("Gamepad")) {
-            var buttonValue = buttonModel[i].key.toString(16)
-            return buttonValue.substring(buttonValue.length-1, buttonValue.length);
-            }
-        }
-    }
-    
 }

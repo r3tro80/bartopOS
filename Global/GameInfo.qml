@@ -1,5 +1,5 @@
 // gameOS theme
-// Copyright (C) 2018-2020 Seth Powell 
+// Copyright (C) 2018-2020 Seth Powell
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -15,26 +15,25 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 import QtQuick 2.0
-import QtQuick.Layouts 1.11
 import "qrc:/qmlutils" as PegasusUtils
 
 Item {
-id: infocontainer
+    id: infocontainer
 
     property var gameData: currentGame
 
-    // Game title
+    // Titolo del gioco
     Text {
-    id: gametitle
-        
+        id: gametitle
+
         text: gameData ? gameData.title : ""
-        
+
         anchors {
             top:    parent.top;
             left:   parent.left;
             right:  parent.right
         }
-        
+
         color: theme.text
         font.family: titleFont.name
         font.pixelSize: vpx(44)
@@ -44,20 +43,20 @@ id: infocontainer
         elide: Text.ElideRight
     }
 
-    // Meta data
+    // Metadati
     Item {
-    id: metarow
+        id: metarow
 
         height: vpx(50)
         anchors {
-            top: gametitle.bottom; 
+            top: gametitle.bottom;
             left: parent.left
             right: parent.right
         }
 
-        // Publisher box
+        // Produttore
         Text {
-        id: publishertitle
+            id: publishertitle
 
             width: contentWidth
             height: parent.height
@@ -71,9 +70,9 @@ id: infocontainer
         }
 
         Text {
-        id: publishertext
+            id: publishertext
 
-            anchors { 
+            anchors {
                 left: publishertitle.right; leftMargin: vpx(5)
                 top: parent.top
                 bottom: parent.bottom
@@ -86,7 +85,7 @@ id: infocontainer
         }
 
         Rectangle {
-        id: divider1
+            id: divider1
             width: vpx(2)
             anchors {
                 left: publishertext.right; leftMargin: (15)
@@ -96,9 +95,9 @@ id: infocontainer
             opacity: 0.2
         }
 
-        // Players box
+        // Numero giocatori
         Text {
-        id: playerstitle
+            id: playerstitle
 
             width: contentWidth
             height: parent.height
@@ -112,7 +111,7 @@ id: infocontainer
         }
 
         Text {
-        id: playerstext
+            id: playerstext
 
             width: contentWidth
             height: parent.height
@@ -125,7 +124,7 @@ id: infocontainer
         }
 
         Rectangle {
-        id: divider2
+            id: divider2
             width: vpx(2)
             anchors {
                 left: playerstext.right; leftMargin: (15)
@@ -135,9 +134,9 @@ id: infocontainer
             opacity: 0.2
         }
 
-        // Genre box
+        // Genere
         Text {
-        id: genretitle
+            id: genretitle
 
             width: contentWidth
             height: parent.height
@@ -151,9 +150,9 @@ id: infocontainer
         }
 
         Text {
-        id: genretext
+            id: genretext
 
-            anchors { 
+            anchors {
                 left: genretitle.right; leftMargin: vpx(5)
                 top: parent.top
                 bottom: parent.bottom
@@ -164,9 +163,9 @@ id: infocontainer
             font.family: subtitleFont.name
             color: theme.text
         }
-		
+
         Rectangle {
-        id: divider3
+            id: divider3
             width: vpx(2)
             anchors {
                 left: genretext.right; leftMargin: (15)
@@ -176,9 +175,9 @@ id: infocontainer
             opacity: 0.2
         }
 
-        // Rating box
+        // Valutazione
         Text {
-        id: ratingtitle
+            id: ratingtitle
 
             width: contentWidth
             height: parent.height
@@ -192,29 +191,29 @@ id: infocontainer
         }
 
         Text {
-        id: ratingtext
-            
-            property real processedRating: (Math.round(gameData.rating * 100) / 100) * 100;
+            id: ratingtext
+
+            property real processedRating: gameData ? Math.round(gameData.rating * 100) : 0;
             width: contentWidth
             height: parent.height
             anchors { left: ratingtitle.right; leftMargin: vpx(5) }
             verticalAlignment: Text.AlignVCenter
             text: if (processedRating == 0) {"None"
-				  } else {steam ? processedRating*5 : processedRating + "%"
-				  }
+                  } else {steam ? processedRating*5 : processedRating + "%"
+                  }
             font.pixelSize: vpx(16)
             font.family: subtitleFont.name
             color: theme.text
         }
     }
 
-    // Description
+    // Descrizione
     PegasusUtils.AutoScroll
     {
-    id: gameDescription
-    
+        id: gameDescription
+
         anchors {
-            left: parent.left; 
+            left: parent.left;
             right: parent.right;
             top: metarow.bottom
             bottom: parent.bottom;
@@ -230,5 +229,5 @@ id: infocontainer
             wrapMode: Text.WordWrap
         }
     }
-    
+
 }
