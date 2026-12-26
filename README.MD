@@ -1,8 +1,22 @@
-# bartopOS 2.0
+# bartopOS 2.1
 
 A clean, modern theme for [Pegasus Frontend](https://pegasus-frontend.org/), designed specifically for arcade cabinets and bartop machines, with controller-first navigation and a particular focus on 1280 × 1024 displays.
 
-Based on gameOS v1.12 by Seth Powell, bartopOS 2.0 brings a redesigned interface and expanded customization while retaining the original project's spirit.
+Based on gameOS v1.12 by Seth Powell, bartopOS combines a redesigned interface with extensive customization while retaining the original project's spirit.
+
+## What's new in 2.1
+
+- **New Wheel view** — Browse up to 13 game logos along a mirrored elliptical arc, with progressively smaller and dimmer neighboring logos. Choose the wheel position, size and either Oval glow or Logo glow. Both highlights follow the selected theme. Confirm a game to launch it directly.
+- **Dynamic Wheel media** — A fitted, centered media area above a fixed title and metadata. Screenshots and video cycle with gentle fades; a game logo is used if no other media is available. The description scrolls if necessary. Media, description, video audio, background and scanlines can be customized independently.
+- **Redesigned Home settings** — Enable or disable each of five collection slots directly, choose its type, game count (1–50) and thumbnail format (Wide, Tall, Square or Box Art), and preview all enabled collections in a single modal window. Each slot retains its preferences.
+- **Independent Home and Grid controls** — Separate video thumbnail, audio, logo and title visibility settings, with consistent thumbnail format icons. Compatible saved video preferences are inherited until independently changed.
+- **Expanded List view** — Compact, Normal or Large density, Left/Center/Right title alignment, and adjustable widths from 20% to Full. Full-width List hides the details panel and launches directly. In split List, confirming a title moves focus to the Play game button.
+- **Continuous mouse navigation** — Leave the pointer near the upper or lower content edge in Home, Grid, List or Wheel to scroll automatically. Speed increases toward the edge and adapts to the measured controller repeat rate. Scroll stops at the collection limits, when leaving the zone, or when switching input or context.
+- **Consistent favorites and focus** — Proportional focus-colored favorite badges on Home and Grid thumbnails; accent-colored favorite hearts beside titles in List, Wheel and Game Details. Active Home collection titles remain fully visible in the focus color. Porcelain uses intense coral red for the focus.
+- **Contextual Help Buttons** — The instructions track the current focus and actual action, including Launch, Select, Toggle favorite and Back. The Home icon shows only Settings and Menu when Home is already open.
+- **More reliable Box Art** — Stable platform-specific grid geometry based on representative artwork, preserving each cover's original proportions and preventing stale row spacing when changing thumbnail formats.
+- **Shared media styling and background rendering** — Theme-colored media borders, consistent scanlines in Wheel, List and Game Details, and softly feathered Wheel backgrounds.
+- **Safer upgrades** — Centralized validation of saved settings, compatible values and legacy migrations retained, and unsupported values replaced by valid defaults. New preferences receive defaults or inherit their corresponding legacy setting.
 
 ## What's new in 2.0
 
@@ -20,6 +34,8 @@ Based on gameOS v1.12 by Seth Powell, bartopOS 2.0 brings a redesigned interface
 - **Under-the-hood improvements** — Refactored QML architecture, shared components, redesigned video playback lifecycle, diagnostic logging and improved game selection restoration.
 
 ## Screenshots
+
+The gallery below shows the existing bartopOS 2.0 interface. Some settings and visual details have changed in 2.1; the new Wheel view is not yet pictured.
 
 <p align="center">
   <a href="assets/images/screenshots/01-home-blue.webp"><img src="assets/images/screenshots/01-home-blue.webp" alt="Home — Blue" width="49%"></a>
@@ -48,17 +64,17 @@ Based on gameOS v1.12 by Seth Powell, bartopOS 2.0 brings a redesigned interface
 
 ## Installation
 
-1. Download the theme from the [bartopOS GitHub repository](https://github.com/r3tro80/bartopOS).
+1. Download `bartopOS-2.1.zip` from the [bartopOS releases page](https://github.com/fastpop72/bartop/releases).
 2. Extract the theme into your [Pegasus themes directory](https://pegasus-frontend.org/docs/user-guide/installing-themes/) in a folder named `bartopOS`.
 3. Select bartopOS in the Pegasus theme settings.
 
-When upgrading from an earlier version, back up your existing theme and replace its folder with the new complete version to avoid retaining obsolete files.
+When upgrading from an earlier version, back up your existing theme and replace its folder with the new complete version to avoid retaining obsolete files. Keep the folder named `bartopOS`; the theme reads saved compatible Pegasus preferences and validates outdated values.
 
 ## Compatibility
 
 This theme targets Pegasus builds using Qt 5. Video playback depends on the multimedia backend and available codecs. Windows users experiencing playback problems may need to configure a suitable DirectShow decoder, such as LAV Video Decoder (available through the [K-Lite Codec Pack](https://www.codecguide.com/download_kl.htm)).
 
-The latest changes have been checked with automated JavaScript tests and static QML checks. The final beta and all subsequent fixes, including platform logos in Blue and Porcelain, were confirmed working by the maintainer on a Windows bartop. Compatibility on other platforms and multimedia backends may vary.
+The final 2.1 candidate (Beta 14 with Update 8) was approved by the maintainer after testing on a Windows bartop. The release also passes 111 automated JavaScript test groups and static checks of all 53 QML components. These checks do not replace runtime or multimedia testing on other platforms; compatibility may vary.
 
 ## Game artwork and metadata
 
@@ -74,7 +90,7 @@ If media is missing, check the corresponding metadata and enable the appropriate
 
 ## Documentation
 
-The changelog, audit and testing guide retain the development history of 2.0; later fixes supersede earlier beta notes.
+The changelog, audit and testing guide record the final 2.1 release and retain the development history of 2.0 and 2.1. The release entries supersede earlier beta notes.
 
 - [Changelog](CHANGELOG.md)
 - [Technical audit (Italian)](AUDIT.md)
@@ -82,6 +98,6 @@ The changelog, audit and testing guide retain the development history of 2.0; la
 
 ## Credits and license
 
-bartopOS is maintained by r3tro80 and is based on gameOS v1.12 by Seth Powell.
+bartopOS is maintained by fastpop72 and is based on gameOS v1.12 by Seth Powell.
 
 Distributed under the GNU General Public License, version 3 or later. See [LICENSE](LICENSE) for details.

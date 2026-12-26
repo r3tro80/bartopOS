@@ -23,24 +23,11 @@ Item {
     property var gameData: currentGame
 
     // Titolo del gioco
-    Text {
+    FavoriteTitle {
         id: gametitle
-
-        text: gameData ? gameData.title : ""
-
-        anchors {
-            top:    parent.top;
-            left:   parent.left;
-            right:  parent.right
-        }
-
-        color: theme.text
-        font.family: titleFont.name
+        gameData: infocontainer.gameData
+        anchors { top: parent.top; left: parent.left; right: parent.right }
         font.pixelSize: vpx(44)
-        font.bold: true
-        horizontalAlignment: Text.AlignHLeft
-        verticalAlignment: Text.AlignVCenter
-        elide: Text.ElideRight
     }
 
     // Metadati

@@ -53,6 +53,7 @@ Item {
     property bool selected
     Behavior on scale { NumberAnimation { duration: 100 } }
     property var gameData
+    property color favoriteColor: theme.accent
     property int columns: 6
 
     scale: selected ? 1 : inactiveArtworkScale
@@ -82,26 +83,18 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
 
-            Rectangle {
+            ThumbnailFavorite {
                 id: favicon
-
+                favoriteColor: root.favoriteColor
+                gameData: root.gameData
+                artworkWidth: screenshot.status === Image.Ready ? Math.min(screenshot.width, screenshot.paintedWidth) : 0
+                artworkHeight: screenshot.status === Image.Ready ? Math.min(screenshot.height, screenshot.paintedHeight) : 0
                 anchors {
-                    right: parent.right; rightMargin: (parent.width - Math.min(parent.width, parent.paintedWidth)) / 2 + vpx(7);
-                    top: parent.top; topMargin: (parent.height - Math.min(parent.height, parent.paintedHeight)) / 2 + vpx(7)
-                }
-                width: vpx(20)
-                height: width
-                radius: width/2
-                color: theme.accent
-                visible: !!gameData && gameData.favorite
-                ThemedIcon {
-                    tintColor: theme.accentText
-                    iconSource: "../assets/images/favicon.svg"
-                    asynchronous: true
-                    anchors.fill: parent
-                    anchors.margins: vpx(4)
+                    right: parent.right; rightMargin: (parent.width - artworkWidth) / 2 + inset
+                    top: parent.top; topMargin: (parent.height - artworkHeight) / 2 + inset
                 }
             }
+
         }
 
     }
@@ -112,7 +105,7 @@ Item {
         width: screenshot.status === Image.Ready ? Math.min(screenshot.width, screenshot.paintedWidth) : screenshot.width
         height: screenshot.status === Image.Ready ? Math.min(screenshot.height, screenshot.paintedHeight) : screenshot.height
         sourceComponent: border
-        asynchronous: true
+        asynchronous: false
     }
 
     Component {
@@ -156,7 +149,7 @@ Item {
 
         text: gameData ? gameData.title : ""
         anchors { fill: parent; margins: vpx(10) }
-        color: "white"
+        color: theme.text
         scale: selected ? 1.1 : 1
         Behavior on opacity { NumberAnimation { duration: 100 } }
         font.pixelSize: vpx(18)

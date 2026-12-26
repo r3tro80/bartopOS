@@ -270,6 +270,33 @@ function boxArt(data) {
   return "";
 }
 
+// Sorgenti uniche distribuite nella collezione, senza caricare l'intero catalogo.
+function boxArtProbeSources(collection) {
+  var games = collection && collection.games;
+  var count = games ? games.count : 0;
+  var result = [];
+  if (!count) return result;
+  var candidates = Math.min(27, count);
+  for (var i = 0; i < candidates && result.length < 9; i++) {
+    // Con 27 candidati, visita prima i nove punti principali, poi gli intermedi.
+    var position = candidates > 9 ? ((i % 9) * Math.floor((candidates - 1) / 8) + Math.floor(i / 9)) % candidates : i;
+    var index = candidates === 1 ? 0 : Math.round(position * (count - 1) / (candidates - 1));
+    var source = boxArt(games.get(index));
+    if (source && result.indexOf(source) < 0) result.push(source);
+  }
+  return result;
+}
+
+// Mediana delle proporzioni valide, limitata al range della griglia esistente.
+function boxArtCellRatio(samples) {
+  var ratios = samples.filter(function(ratio) { return isFinite(ratio) && ratio > 0; });
+  if (!ratios.length) return 1.5;
+  ratios.sort(function(a,b) { return a - b; });
+  var mid = Math.floor(ratios.length / 2);
+  var median = ratios.length % 2 ? ratios[mid] : (ratios[mid - 1] + ratios[mid]) / 2;
+  return Math.max(0.65, Math.min(1.65, median));
+}
+
 function logo(data) {
   if (data != null) {
     if (data.assets.boxFront.includes("/header.jpg")) 
@@ -488,9 +515,9 @@ function ensureRestoredBottomPadding(view, rowHeight, padding) {
     view.contentY = Math.max(minimum, Math.min(target, maximum));
 }
 
-// Larghezza della lista: quattro proporzioni e default sicuro.
+// Larghezza della lista: quattro proporzioni, modalità intera e fallback sicuro.
 function listWidthRatio(value) {
-    var widths = {"20%": 0.2, "30%": 0.3, "40%": 0.4, "50%": 0.5};
+    var widths = {"20%": 0.2, "30%": 0.3, "40%": 0.4, "50%": 0.5, "Full": 1};
     return widths.hasOwnProperty(value) ? widths[value] : 0.3;
 }
 
@@ -536,4 +563,105 @@ function letterGroups(titles) {
 // Altezza residua del pannello List dopo aver riservato pulsanti e media.
 function listHeroSpace(viewport, actions, media, safety) {
   return Math.max(0, viewport - actions - media - safety);
+}
+
+
+// Geometria dell'arco Wheel: scala esponenziale e intervalli progressivi.
+function wheelLogoScale(distance) {
+  return Math.pow(0.8, Math.abs(distance));
+}
+
+function wheelArcPosition(distance) {
+  var d = Math.abs(distance);
+  var gaps = [0.85, 0.65, 0.48, 0.33, 0.23, 0.16, 0.12];
+  var whole = Math.min(gaps.length, Math.floor(d));
+  var offset = 0;
+  for (var i = 0; i < whole; i++) offset += gaps[i];
+  if (whole < gaps.length) offset += (d - whole) * gaps[whole];
+  else offset += (d - whole) * 0.12;
+  return (distance < 0 ? -1 : 1) * offset / 5.8;
+}
+
+// Arco ellittico: tangente verticale al centro, curvatura crescente ai bordi.
+// La larghezza del logo impone soltanto il limite visibile, non la traiettoria.
+function wheelLogoOffset(rowWidth, scale, arcPosition, reserve, centerInset, onLeft) {
+  var u = Math.min(1, Math.abs(arcPosition) / 0.5);
+  var curve = 1 - Math.sqrt(Math.max(0, 1 - u * u));
+  var available = Math.max(0, rowWidth - reserve) * (1 - Math.max(0, Math.min(1, scale))) / 2;
+  var travel = Math.min(available, Math.max(0, rowWidth) * 0.46 * curve);
+  return (onLeft ? -1 : 1) * (travel - centerInset);
+}
+
+// Opacità prospettica e dissolvenza indipendente vicino al bordo.
+// Si considera l'estremità reale del logo (non soltanto il suo centro).
+function wheelLogoOpacity(distance, arcPosition, relativeHeight) {
+  var d = Math.abs(distance);
+  var levels = [1, 0.40, 0.25, 0.15, 0.09, 0.05, 0.02, 0];
+  var i = Math.min(levels.length - 1, Math.floor(d));
+  var perspective = i < levels.length - 1 ?
+    levels[i] + (levels[i + 1] - levels[i]) * (d - i) : 0;
+  var edge = Math.abs(arcPosition) + Math.max(0, relativeHeight) / 2;
+  var t = Math.max(0, Math.min(1, (0.50 - edge) / 0.075));
+  return perspective * t * t * (3 - 2 * t);
+}
+
+// Risorse locali della Wheel: non sostituisce un logo mancante con una copertina.
+function wheelAssets(game) {
+  var assets = game && game.assets ? game.assets : {};
+  var screenshots = assets.screenshotList || assets.screenshots || [];
+  var videos = assets.videoList || [];
+  return {
+    screenshot: String(screenshots[0] || assets.screenshot || ""),
+    video: String(videos[0] || ""),
+    logo: String(assets.logo || "")
+  };
+}
+
+// Ordine della Wheel: primo screenshot, primo video, tutti gli altri screenshot.
+function wheelMediaSequence(game, allowVideo) {
+  var assets = game && game.assets ? game.assets : {};
+  var raw = (assets.screenshotList && assets.screenshotList.length ? assets.screenshotList : assets.screenshots) || [];
+  var screenshots = [];
+  for (var i = 0; i < raw.length; i++) {
+    var path = String(raw[i] || "");
+    if (path && screenshots.indexOf(path) < 0) screenshots.push(path);
+  }
+  if (!screenshots.length && assets.screenshot) screenshots.push(String(assets.screenshot));
+  var result = [];
+  if (screenshots.length) result.push({kind:"image", source:screenshots[0]});
+  if (allowVideo) {
+    var videos = assets.videoList || [];
+    for (var v = 0; v < videos.length; v++) {
+      var video = String(videos[v] || "");
+      if (video) { result.push({kind:"video", source:video}); break; }
+    }
+  }
+  for (var j = 1; j < screenshots.length; j++)
+    result.push({kind:"image", source:screenshots[j]});
+  return result;
+}
+
+// Ricerca limitata a un giro: salta asset guasti e video quando manca il focus.
+function nextWheelMediaIndex(items, current, failed, allowVideo) {
+  if (!items || !items.length) return -1;
+  for (var offset = 1; offset <= items.length; offset++) {
+    var index = (current + offset + items.length) % items.length;
+    if (failed.indexOf(index) < 0 && (allowVideo || items[index].kind !== "video"))
+      return index;
+  }
+  return -1;
+}
+
+// Metadati essenziali, senza segnaposto per campi non disponibili.
+function wheelMetadata(game) {
+  if (!game) return "";
+  var year = Number(game.releaseYear || 0);
+  if (!year && game.releaseDate && typeof game.releaseDate.getFullYear === "function")
+    year = game.releaseDate.getFullYear();
+  var values = [];
+  if (year > 0) values.push(String(year));
+  if (game.publisher) values.push(String(game.publisher));
+  if (game.genre) values.push(String(game.genre));
+  if (game.players) values.push("Players: " + game.players);
+  return values.join("  •  ");
 }

@@ -96,7 +96,7 @@ test("modello filtrato a due proxy: mapping e indici non validi", () => {
 });
 test("showcase: navigazione finita, righe vuote e ritorno alla barra", () => {
   const rows=[{enabled:false},{enabled:false},{enabled:false}];
-  const c=vm.createContext({currentIndex:0,count:rows.length,mainModel:{get:i=>rows[i]}});
+  const c=vm.createContext({currentIndex:0,count:rows.length,mainModel:{count:rows.length,get:i=>rows[i]}});
   vm.runInContext(extract("ShowcaseView/ShowcaseViewMenu.qml","moveEnabled"),c);
   assert.equal(vm.runInContext("moveEnabled(1)",c,{timeout:100}),false);
   assert.equal(vm.runInContext("moveEnabled(-1)",c,{timeout:100}),false);
@@ -134,6 +134,8 @@ test("barra: conferma sistema senza trasferire il focus, Grid/List e ritorno Hom
   c.state="showcasescreen"; c.collectionScreen=false; c.settings.PlatformView="List";
   c.openPlatform(0);
   assert.equal(c.root.state,"softwarescreen");
+  c.state="showcasescreen";c.collectionScreen=false;c.settings.PlatformView="Wheel";
+  c.openPlatform(0);assert.equal(c.root.state,"softwarewheelscreen");
 });
 test("Beta 18: formato video, loop nativo e nessun recupero automatico", () => {
     let stopped=0, played=0, delayed=0;
@@ -202,7 +204,7 @@ test("galleria: ordine media, contenuti mancanti e selezione valida", () => {
     Utils: ctx, game: null, gameMedia: [], galleryOpen: false, sfxAccept: {play:()=>calls++},
     sfxBack: {play:()=>calls++}, toggleVideo:()=>{},
     mediaScreen: {openAt:i=>index=i, forceActiveFocus:()=>focused++, activateContent:()=>focused++},
-    content: {currentIndex:1, forceActiveFocus:()=>focused++}, gameviewHelpModel: {}, currentHelpbarModel: null
+    content: {currentIndex:1, forceActiveFocus:()=>focused++}, refreshHelp:()=>{}, currentHelpbarModel: null
   });
   for (const name of ["mediaArray","showMedia","closeMedia","activateContent"])
     vm.runInContext(extract("GameDetails/GameView.qml",name),c);
@@ -308,7 +310,7 @@ test("galleria Beta 11: finestra di miniature limitata, giro agli estremi", () =
 test("Settings layout: preferenza salvata e indice mantenuto", () => {
   const values={};
   let updates=0, sound=0, positioned=0;
-  const c=vm.createContext({settingName:"Settings layout",memoryKey:"Settings layout",savedIndex:0,settingList:["Sidebar","Tabs"],
+  const c=vm.createContext({isSlotSelector:false,settingName:"Settings layout",memoryKey:"Settings layout",savedIndex:0,settingList:["Sidebar","Tabs"],
     settings:{},
     api:{memory:{set:(k,v)=>values[k]=v}},readSettings:()=>{updates++;return {SettingsLayout:values["Settings layout"]};},
     sfxToggle:{play:()=>sound++}, settingsList:{currentIndex:10,positionViewAtIndex:(i)=>{assert.equal(i,10);positioned++;}},
@@ -358,7 +360,7 @@ test("griglia: gradiente inferiore allineato al footer durante scorrimento e res
 test("Home: raggiunge l'ultima raccolta disponibile e si ferma", () => {
     for(const enabled of [[true,true,true,true,true],[true,false,true,false,true],[false,true,false,true,false]]) {
         const rows=enabled.map(e=>({enabled:e}));
-        const c=vm.createContext({currentIndex:-1,count:rows.length,mainModel:{get:i=>rows[i]}});
+        const c=vm.createContext({currentIndex:-1,count:rows.length,mainModel:{count:rows.length,get:i=>rows[i]}});
         vm.runInContext(extract("ShowcaseView/ShowcaseViewMenu.qml","moveEnabled"),c);
         const reached=[];
         while(c.moveEnabled(1)) reached.push(c.currentIndex);
@@ -421,7 +423,7 @@ test("Beta 12: Back dai giochi seleziona il primo filtro", () => {
 });
 test("Beta 12: modifica lunga salva soltanto alla conferma", () => {
     let saves=0;
-    const c=vm.createContext({isToggle:false,isColor:false,isSegment:false,editing:false,
+    const c=vm.createContext({isSlotSelector:false,isToggle:false,isColor:false,isSegment:false,editing:false,
       savedIndex:0,draftIndex:0,settingList:["a","b","c","d","e","f","g"],
       sfxAccept:{play:()=>{}},sfxToggle:{play:()=>{}},saveSetting:()=>saves++});
     for(const fn of ["acceptSetting","changeDraft"])
@@ -449,43 +451,40 @@ test("Beta 13: preferenze migrate e chiavi indipendenti", () => {
     assert.equal(c.beta13Preference("Game details show media"),"Yes");
     assert.equal(c.beta13Preference("List show media"),"No");
     assert.equal(c.beta13Preference("List density"),"Normal");
+    assert.equal(c.beta13Preference("List title alignment"),"Left");
+    for (const alignment of ["Left","Center","Right"]) {
+        mem["List title alignment"]=alignment;
+        assert.equal(c.beta13Preference("List title alignment"),alignment);
+    }
+    mem["List title alignment"]="Justified";
+    assert.equal(c.beta13Preference("List title alignment"),"Left");
+    delete mem["List title alignment"];
     assert.equal(c.beta13Preference("List width"),"40%");
+    mem["List width"]="Full";assert.equal(c.beta13Preference("List width"),"Full");
+    mem["List width"]="100%";assert.equal(c.beta13Preference("List width"),"40%");
+    delete mem["List width"];
     assert.equal(c.beta13Preference("Collection 2 - Thumbnail"),"Wide");
     assert.equal(c.beta13Preference("Collection 4 - Thumbnail"),"Square");
 });
-test("Beta 19: General mostra solo le opzioni dipendenti da video, guida e mouse", () => {
-    const rows = ["Allow video thumbnails", "Animate highlight", "Show loading screen",
-        "Hide titles in Home", "Hide help buttons", "Enable mouse", "Theme color",
-        "Settings layout"].map(settingName => ({settingName}));
-    const original = rows.slice();
-    const settingsModel = {
-        get count(){return rows.length;},
-        get:i=>rows[i],
-        insert:(i,row)=>rows.splice(i,0,row),
-        remove:(i,n)=>rows.splice(i,n)
-    };
-    const settings={AllowThumbVideo:"No",AllowThumbVideoAudio:"Yes",HideLogo:"Yes",HideButtonHelp:"No",EnableMouse:"No"};
+test("Beta 10: General contiene solo preferenze globali e dipendenze", () => {
+    const rows = ["Animate highlight","Show loading screen","Hide help buttons",
+        "Enable mouse","Theme color","Settings layout"].map(settingName=>({settingName}));
+    const original=rows.slice();
+    const settingsModel={get count(){return rows.length},get:i=>rows[i],
+        insert:(i,row)=>rows.splice(i,0,row),remove:(i,n)=>rows.splice(i,n)};
+    const settings={HideButtonHelp:"No",EnableMouse:"No"};
     const c=vm.createContext({settingsModel,settings});
     vm.runInContext(extract("Settings/SettingsScreen.qml","syncGeneralOptions"),c);
-    for(const [enabled,hidden] of [["No","No"],["Yes","No"],["Yes","Yes"],["Yes","Yes"],
-        ["No","Yes"],["No","No"],["Yes","No"],["No","No"]]) {
-        settings.AllowThumbVideo=enabled;
+    for(const hidden of ["No","Yes","Yes","No"]){
         settings.HideButtonHelp=hidden;
-        for (const mouse of ["Yes", "No", "Yes", "Yes", "No"]) {
-        settings.EnableMouse = mouse;
-        c.syncGeneralOptions();
-        assert.deepEqual(rows.map(r=>r.settingName),[original[0].settingName,
-            ...(enabled==="Yes"?["Play audio on video thumbnail","Hide logo when thumbnail video plays"]:[]),
-            ...original.slice(1,5).map(r=>r.settingName),
-            ...(hidden==="No"?["Help buttons style"]:[]),
-            original[5].settingName,
-            ...(mouse==="Yes"?["Mouse pointer"]:[]),
-            ...original.slice(6).map(r=>r.settingName)]);
-        assert.equal(rows[0],original[0]);
-        assert.equal(rows.find(r=>r.settingName==="Hide help buttons"),original[4]);
-        assert.equal(rows[rows.length-1],original[original.length-1]);
-        assert.equal(settings.AllowThumbVideoAudio,"Yes");
-        assert.equal(settings.HideLogo,"Yes");
+        for(const mouse of ["Yes","No","Yes","Yes","No"]){
+            settings.EnableMouse=mouse;
+            c.syncGeneralOptions();
+            assert.deepEqual(rows.map(r=>r.settingName),["Animate highlight","Show loading screen","Hide help buttons",
+                ...(hidden==="No"?["Help buttons style"]:[]),"Enable mouse",
+                ...(mouse==="Yes"?["Mouse pointer"]:[]),"Theme color","Settings layout"]);
+            assert.equal(rows.find(r=>r.settingName==="Hide help buttons"),original[2]);
+            assert.equal(rows[rows.length-1],original[5]);
         }
     }
 });
@@ -534,37 +533,58 @@ test("Beta 19: hit testing rispetta priorità, clipping, galleria e guida", () =
     assert.equal(c.pointerHit(20,20,"click"),modal);
     assert.equal(c.pointerHit(20,20,"drag"),null);
     c.mainContent.item.letterPickerOpen=false;
+    c.mainContent.item.homePreviewOpen=true;
+    assert.equal(c.pointerHit(20,20,"click"),modal);
+    assert.equal(c.pointerHit(20,20,"drag"),null);
+    modal.enabled=false;
+    assert.equal(c.pointerHit(20,20,"click"),null);
+    modal.enabled=true;
+    c.mainContent.item.homePreviewOpen=false;
     c.mainContent.item.pointerTransition=true;
     assert.equal(c.pointerHit(5,20,"click"),null);
 });
 test("Beta 13: modelli condizionali senza righe duplicate", () => {
     function model(rows) {
-        return {rows,get count(){return this.rows.length;},remove:(i,n)=>rows.splice(i,n),append:r=>rows.push(r)};
+        return {rows,get count(){return this.rows.length;},get:i=>rows[i],insert:(i,r)=>rows.splice(i,0,r),remove:(i,n)=>rows.splice(i,n),append:r=>rows.push(r)};
     }
     const gridSettingsModel=model([{settingName:"Game View"}]);
     const gameSettingsModel=model([{settingName:"Game View"},{settingName:"Background"}]);
-    const c=vm.createContext({settings:{PlatformView:"Grid",GameBackground:"Video",ListBackground:"Screenshot"},gridSettingsModel,gameSettingsModel});
-    for(const n of ["syncPlatformOptions","syncListBackgroundOptions","syncDetailsOptions","storageKey"])
+    const c=vm.createContext({settings:{PlatformView:"Grid",GameBackground:"Video",ListBackground:"Screenshot"},gridSettingsModel,gameSettingsModel,showcaseSettingsModel:{}});
+    for(const n of ["syncOptionRows","thumbnailOptions","syncPlatformOptions","syncDetailsOptions","storageKey"])
         vm.runInContext(extract("Settings/SettingsScreen.qml",n),c);
     const names=m=>m.rows.map(r=>r.settingName);
-    c.syncPlatformOptions();assert.deepEqual(names(gridSettingsModel),["Game View","Grid Thumbnail","Number of columns","Hide titles in Grid View","On game select"]);
+    c.syncPlatformOptions();assert.deepEqual(names(gridSettingsModel),["Game View","On game select","Grid Thumbnail","Number of columns","Allow video thumbnails","Hide titles in Grid View"]);
     c.settings.PlatformView="List";c.syncPlatformOptions();c.syncPlatformOptions();
-    assert.deepEqual(names(gridSettingsModel),["Game View","List density","List width","List game view","Background","Show scanlines","Show media"]);
+    assert.deepEqual(names(gridSettingsModel),["Game View","List density","Title alignment","List width","List game view","Background","Show scanlines","Show media"]);
     for(const [bg,tail] of [["Video",["Play audio on video background","Show scanlines"]],["None",[]],["Screenshot",["Show scanlines"]],["Fanart",["Show scanlines"]]]) {
         c.settings.GameBackground=bg;c.syncDetailsOptions();
         assert.deepEqual(names(gameSettingsModel),["Game View","Background",...tail,"Show media","Show related games"]);
     }
-    const originalBackground=gridSettingsModel.rows[4];
+    const alignmentRow=gridSettingsModel.rows[2];
+    const listWidthRow=gridSettingsModel.rows[3];
+    c.settings.ListWidth="Full";c.syncPlatformOptions();c.syncPlatformOptions();
+    assert.deepEqual(names(gridSettingsModel),["Game View","List density","Title alignment","List width"]);
+    assert.equal(gridSettingsModel.rows[2],alignmentRow);
+    assert.equal(gridSettingsModel.rows[3],listWidthRow);
+    c.settings.ListWidth="50%";c.syncPlatformOptions();
+    assert.deepEqual(names(gridSettingsModel),["Game View","List density","Title alignment","List width","List game view","Background","Show scanlines","Show media"]);
+    const originalBackground=gridSettingsModel.rows[5];
     for(const bg of ["None","Fanart","Screenshot","None"]) {
-        c.settings.ListBackground=bg;c.syncListBackgroundOptions();
-        assert.equal(gridSettingsModel.rows[4],originalBackground);
+        c.settings.ListBackground=bg;c.syncPlatformOptions();
+        assert.equal(gridSettingsModel.rows[5],originalBackground);
         assert.equal(names(gridSettingsModel).includes("Show scanlines"),bg!=="None");
     }
-    assert.equal(c.storageKey("Play audio on video thumbnail",gridSettingsModel),"Play video thumbnail audio");
+    c.settings.PlatformView="Grid";
+    assert.equal(c.storageKey("Play audio on video thumbnail",gridSettingsModel),"Grid play video thumbnail audio");
+    c.settings.GridAllowThumbVideo="Yes";c.syncPlatformOptions();
+    assert.deepEqual(names(gridSettingsModel),["Game View","On game select","Grid Thumbnail","Number of columns",
+        "Allow video thumbnails","Play audio on video thumbnail","Hide logo when thumbnail video plays","Hide titles in Grid View"]);
+    c.settings.PlatformView="List";c.syncPlatformOptions();
     assert.equal(c.storageKey("Hide help buttons",gridSettingsModel),"Hide button help");
     assert.equal(c.storageKey("Show loading screen",gridSettingsModel),"Show launch loading");
     assert.equal(c.storageKey("Background",gridSettingsModel),"List background");
     assert.equal(c.storageKey("Show scanlines",gridSettingsModel),"List show scanlines");
+    assert.equal(c.storageKey("Title alignment",gridSettingsModel),"List title alignment");
     assert.equal(c.storageKey("Background",gameSettingsModel),"Game details background");
     assert.equal(c.storageKey("Play audio on video background",gameSettingsModel),"Video preview audio");
     assert.equal(c.storageKey("Show media",gridSettingsModel),"List show media");
@@ -654,7 +674,7 @@ test("Beta 14: ritorno Grid localizza il gioco anche se l'indice cambia", () => 
 test("Beta 14 fix 1: preferenze Home e Grid indipendenti", () => {
     const mem = {};
     const showcaseSettingsModel = {}, gridSettingsModel = {}, gameSettingsModel = {};
-    const c = vm.createContext({showcaseSettingsModel, gridSettingsModel, gameSettingsModel,
+    const c = vm.createContext({showcaseSettingsModel, gridSettingsModel, gameSettingsModel, settings:{PlatformView:"Grid"},
         api:{memory:{has:k=>k in mem,get:k=>mem[k]}}});
     for(const n of ["preference","beta14ThemeColor","beta13Preference"])
         vm.runInContext(extract("theme.qml",n),c);
@@ -764,6 +784,8 @@ test("Beta 15: salvataggio e ripristino reali estratti dal tema", () => {
     assert.equal(c.currentGame,a);assert.equal(c.currentCollectionIndex,1);
     assert.equal(c.restoreGridSelection,true);assert.equal(c.root.state,"softwaregridscreen");
     assert.equal(c.homeSession.publisher,"P");assert.equal(Object.keys(mem).length,0);
+    c.root.state="softwarewheelscreen";c.saveCurrentState(a);c.returnedFromGame();
+    assert.equal(c.root.state,"softwarewheelscreen");assert.equal(c.restoreGridSelection,true);
     // Lancio di un suggerimento: la piattaforma di origine e la sua identità
     // sopravvivono, il gioco attuale è quello realmente avviato.
     c.root.state="gameviewscreen";c.currentCollectionIndex=1;c.currentGame=b;
@@ -803,7 +825,7 @@ test("Beta 15 fix 1: Home contiene l'intera raccolta e il gioco al rientro", () 
         positionViewAtIndex:(i,m)=>{events.push(["vertical",i,m]); mainList.contentY=240;},
         forceActiveFocus:()=>events.push("focus")};
     const c=vm.createContext({mainList,Utils:ctx,vpx:n=>n,ListView:{Contain:1},debugLog(){},
-        restoreLaunchedHomeGame:()=>true,homeRestore:{restart(){}}});
+        mainModel:{count:5,get:()=>row},restoreLaunchedHomeGame:()=>true,focusSelectedRow:()=>{events.push("focus");return true;},homeRestore:{restart(){}}});
     for(const n of ["positionRestoredHomeGame","activateContent","finishHomeAlignment"])
         vm.runInContext(extract("ShowcaseView/ShowcaseViewMenu.qml",n),c);
     c.activateContent();
@@ -829,7 +851,7 @@ test("Beta 15 fix 1: Home contiene l'intera raccolta e il gioco al rientro", () 
 
 
 test("Beta 16: List width e selettori espliciti, nessun cambio con semplice focus", () => {
-    for (const [v,r] of [["20%",0.2],["30%",0.3],["40%",0.4],["50%",0.5],["bad",0.3]])
+    for (const [v,r] of [["20%",0.2],["30%",0.3],["40%",0.4],["50%",0.5],["Full",1],["bad",0.3]])
         assert.equal(call("listWidthRatio",v),r);
     let sound=0, sort=0, back=0, letter=0;
     const c=vm.createContext({cursor:0,showFavs:false,sortByIndex:0,orderBy:0,
@@ -964,7 +986,14 @@ test("Beta 17: aiuto contestuale Menu, Home e Back", () => {
         platformHomeHelp:"home",currentHelpbarModel:null});
     vm.runInContext(extract("Global/PlatformBar.qml","refreshHelp"),c);
     c.refreshHelp();assert.equal(c.currentHelpbarModel,"menu");
+    const bar=read("Global/PlatformBar.qml");
+    const model=id=>Array.from(bar.match(new RegExp("id: "+id+"([\\s\\S]*?)\\n    }"))[1]
+        .matchAll(/name: "([^"]+)"; button: "([^"]+)"/g),m=>[m[1],m[2]]);
+    assert.deepEqual(model("nativeMenuHelp"),[["Menu","cancel"],["Settings","filters"]]);
+    assert(model("platformHomeHelp").some(([name,button])=>name==="Select"&&button==="accept"));
     c.cursor=0;c.refreshHelp();assert.equal(c.currentHelpbarModel,"home");
+    c.cursor=-1;c.homeActive=false;c.refreshHelp();assert.equal(c.currentHelpbarModel,"home");
+    c.cursor=0;
     c.homeActive=false;c.refreshHelp();assert.equal(c.currentHelpbarModel,"home");
     c.detailsActive=true;c.refreshHelp();assert.equal(c.currentHelpbarModel,"back");
     c.detailsActive=false;c.settingsActive=true;c.cursor=10;c.refreshHelp();
@@ -984,7 +1013,7 @@ test("Beta 20: gruppi alfabetici nel modello corrente", () => {
 });
 test("Beta 20: List seleziona e blocca; solo hardware entra nelle azioni", () => {
     let focuses=0,actions=0;
-    const c=vm.createContext({gameLocked:false,softwarelist:{count:5,currentIndex:0,forceActiveFocus(){focuses++;}},focusActions(){actions++;}});
+    const c=vm.createContext({fullList:false,gameLocked:false,softwarelist:{count:5,currentIndex:0,forceActiveFocus(){focuses++;}},focusActions(){actions++;}});
     for (const n of ["pointGame","selectListGame"])
         vm.runInContext(extract("VerticalList/SoftwareListMenu.qml",n),c);
     c.pointGame(1); assert.equal(c.softwarelist.currentIndex,1);
@@ -998,6 +1027,7 @@ test("Beta 20: dissolvenza cursore e cambio effettivo di dispositivo", () => {
     let restarts=0,stops=0,dragStops=0;
     const c=vm.createContext({settings:{EnableMouse:"Yes"},launchActive:false,pointerAlpha:0,pointerHoverTarget:null,
         pointerDragTarget:null,pointerGestureHandled:false,pointerTargets:[],
+        edgeScroller:{engaged:false,cancel(){this.engaged=false;}},
         pointerIdle:{restart(){restarts++;},stop(){stops++;}},
         pointerFade:{running:false,duration:0,start(){this.running=true;},stop(){this.running=false;}}});
     for (const n of ["showPointer","hidePointer","noteKeyboardInput","endPointerDrag"])
@@ -1010,6 +1040,11 @@ test("Beta 20: dissolvenza cursore e cambio effettivo di dispositivo", () => {
     const drag={dragFinished(){dragStops++;}};
     c.pointerTargets=[drag]; c.pointerDragTarget=drag;
     c.showPointer(); c.noteKeyboardInput(); assert.equal(dragStops,1); assert.equal(c.pointerDragTarget,null);
+    c.hidePointer(0);
+    c.edgeScroller.engaged=true;
+    const beforeEdge=restarts;
+    c.showPointer();assert.equal(restarts,beforeEdge);
+    c.noteKeyboardInput();assert.equal(c.edgeScroller.engaged,false);assert.equal(c.pointerFade.duration,200);
     c.hidePointer(0); c.settings.EnableMouse="No"; c.showPointer(); assert.equal(c.pointerAlpha,0);
 });
 test("Beta 21: List statica, azioni e media sempre riservati", () => {
@@ -1179,7 +1214,7 @@ test("Beta 21 fix 4: messaggio vuoto comune secondo collezione e filtro", () => 
         ["VerticalList/SoftwareListMenu.qml","softwarelist"]]) {
         const code=read(file);
         assert(code.includes("EmptyCollection {"));
-        assert(code.includes("visible: "+view+".count === 0"));
+        assert(code.includes((view==="gamegrid"?"visible: root.gridLayoutReady && ":"visible: ")+view+".count === 0"));
         assert(code.includes("favoritesOnly: showFavs"));
         assert(code.includes("anchors.bottomMargin: helpMargin"));
     }
@@ -1201,7 +1236,7 @@ test("Beta 21 fix 4: nessun focus in elenco vuoto, ripristino senza cambiare fil
         const handler="(function(){"+source.slice(start,end-1)+"})()";
         let focused=0,restarts=0;
         const c=vm.createContext({count:0,currentIndex:2,showFavs:true,restoreGridSelection:false,
-            root:{activeFocus:true,galleryOpen:true,gameLocked:true},
+            root:{activeFocus:true,galleryOpen:true,gameLocked:true,gridLayoutReady:true},awaitingBoxModel:false,
             collectionControls:{activeFocus:false,focusFilters(){focused++;}},
             restoreTimer:{restart(){restarts++;}},listRestore:{restart(){restarts++;}}});
         vm.runInContext(handler,c);
@@ -1255,18 +1290,20 @@ test("Beta 21 fix 6: tutti i default concordati e preferenze salvate", () => {
     const expected = {
         PlatformView:"Grid", GridThumbnail:"Wide", GridColumns:"4",
         GameBackground:"Screenshot", GameDetailsView:"Details",
-        ListDensity:"Normal", ListWidth:"40%", ListGameView:"Details",
+        ListDensity:"Normal", ListTitleAlignment:"Left", ListWidth:"40%", ListGameView:"Details",
         ListBackground:"Screenshot", ListShowScanlines:"Yes", GridGameAction:"Show details",
+        WheelPosition:"Right", WheelSize:"Medium", WheelBackground:"None",
+        WheelHighlightType:"Oval glow", WheelShowScanlines:"No", WheelShowMedia:"Yes", WheelVideoPreviewAudio:"No", WheelShowDescription:"Yes",
         HomeGameAction:"Show details", ListShowMedia:"Yes", DetailsShowMedia:"Yes", ShowRelatedGames:"Yes",
-        AllowThumbVideo:"Yes", AllowThumbVideoAudio:"No", HideLogo:"No", HideButtonHelp:"No",
+        HomeAllowThumbVideo:"Yes", HomeThumbVideoAudio:"No", HomeHideLogo:"No", GridAllowThumbVideo:"Yes", GridThumbVideoAudio:"No", GridHideLogo:"No", HideButtonHelp:"No",
         EnableMouse:"Yes", MousePointer:"Arrow", HelpButtonsStyle:"Gamepad", SettingsLayout:"Sidebar",
         ThemeColor:"Blue", HideHomeTitles:"No", HideGridTitles:"No", AnimateHighlight:"Yes",
-        ShowLaunchLoading:"Yes", AllowVideoPreviewAudio:"No", ShowScanlines:"Yes", ShowcaseColumns:"20",
-        ShowcaseCollection1:"Recently Played", ShowcaseCollection1_Thumbnail:"Wide",
-        ShowcaseCollection2:"Favorites", ShowcaseCollection2_Thumbnail:"Wide",
-        ShowcaseCollection3:"Recommended", ShowcaseCollection3_Thumbnail:"Tall",
-        ShowcaseCollection4:"Top by Genre", ShowcaseCollection4_Thumbnail:"Square",
-        ShowcaseCollection5:"Top by Publisher", ShowcaseCollection5_Thumbnail:"Square",
+        ShowLaunchLoading:"Yes", AllowVideoPreviewAudio:"No", ShowScanlines:"Yes",
+        ShowcaseCollection1_Enabled:"Yes", ShowcaseCollection1_Count:"20", ShowcaseCollection1:"Recently Played", ShowcaseCollection1_Thumbnail:"Wide",
+        ShowcaseCollection2_Enabled:"Yes", ShowcaseCollection2_Count:"20", ShowcaseCollection2:"Favorites", ShowcaseCollection2_Thumbnail:"Wide",
+        ShowcaseCollection3_Enabled:"Yes", ShowcaseCollection3_Count:"20", ShowcaseCollection3:"Recommended", ShowcaseCollection3_Thumbnail:"Tall",
+        ShowcaseCollection4_Enabled:"Yes", ShowcaseCollection4_Count:"20", ShowcaseCollection4:"Top by Genre", ShowcaseCollection4_Thumbnail:"Square",
+        ShowcaseCollection5_Enabled:"Yes", ShowcaseCollection5_Count:"20", ShowcaseCollection5:"Top by Publisher", ShowcaseCollection5_Thumbnail:"Square",
         WideRatio:"0.64", TallRatio:"0.66"
     };
     assert.deepEqual(JSON.parse(JSON.stringify(c.readSettings())), expected);
@@ -1277,7 +1314,7 @@ test("Beta 21 fix 6: tutti i default concordati e preferenze salvate", () => {
     assert(read("Settings/SettingsScreen.qml").includes("settingList.indexOf(beta13Preference(memoryKey))"));
     for (const [,prop,key] of mapping) assert.equal(c.beta13Preference(key),expected[prop]);
     Object.assign(mem, {"Enable mouse":"No","Game View":"List","Number of columns":"8",
-        "List width":"20%","List show media":"No","Animate highlight":"No",
+        "List width":"20%","List title alignment":"Right","List show media":"No","Animate highlight":"No",
         "Theme color":"Porcelain","Mouse pointer":"Arcade","Collection 2":"Most Played",
         "Collection 3 - Thumbnail":"Square","Game details view":"Game Logo",
         "Game details background":"Video","Debug mode":"Yes","Hide titles in Home":"Yes"});
@@ -1324,5 +1361,716 @@ test("Beta 21 fix 8: Settings riparte dall'alto senza spostare il focus", () => 
     assert(qml.includes("onModelChanged: if (root.optionsInitialized) root.resetOptionsPosition()"));
     assert(qml.includes("optionsInitialized = true;\n        resetOptionsPosition();"));
     assert(qml.includes("highlightRangeMode: activeFocus ? ListView.ApplyRange : ListView.NoHighlightRange"));
+});
+test("2.1: migrazione dei limiti e di None, preferenze indipendenti", () => {
+    const mem={"Number of games showcased":"37","Collection 2":"None",
+        "Collection 3 - Count":"7","Collection 4 - Thumbnail":"Box Art"};
+    const c=vm.createContext({api:{memory:{has:k=>Object.hasOwn(mem,k),get:k=>mem[k]}}});
+    for (const name of ["preference","beta14ThemeColor","mousePointerPreference","beta13Preference","readSettings"])
+        vm.runInContext(extract("theme.qml",name),c);
+    const settings=c.readSettings();
+    assert.equal(settings.ShowcaseCollection1_Count,"37");
+    assert.equal(settings.ShowcaseCollection2_Count,"37");
+    assert.equal(settings.ShowcaseCollection2_Enabled,"No");
+    assert.equal(settings.ShowcaseCollection2,"Favorites");
+    assert.equal(settings.ShowcaseCollection3_Count,"7");
+    assert.equal(settings.ShowcaseCollection4_Thumbnail,"Box Art");
+    mem["Collection 2 - Enabled"]="Yes";
+    mem["Collection 2 - Count"]="100";
+    assert.equal(c.readSettings().ShowcaseCollection2_Enabled,"Yes");
+    assert.equal(c.readSettings().ShowcaseCollection2_Count,"50");
+    assert.equal(c.readSettings().ShowcaseCollection1_Count,"37");
+});
+test("2.1 beta02: spunte indipendenti, selezione e righe condizionali", () => {
+    const rows=[{settingName:"On game select"},{settingName:"Collections"}];
+    const model={get count(){return rows.length},get:i=>rows[i],insert:(i,r)=>rows.splice(i,0,r),append:r=>rows.push(r),remove:(i,n)=>rows.splice(i,n)};
+    const mem={"Collection 3 - Enabled":"Yes","Collection 5 - Enabled":"No",
+        "Collection 3 - Count":"7","Collection 3 - Thumbnail":"Tall"};
+    const readSettings=()=>Object.fromEntries([1,2,3,4,5].map(i=>["ShowcaseCollection"+i+"_Enabled",
+        mem["Collection "+i+" - Enabled"] || "Yes"]));
+    const c=vm.createContext({showcaseSettingsModel:model,homeSlot:3,
+        settings:readSettings(),readSettings,api:{memory:{set:(k,v)=>mem[k]=v}},
+        settingsList:{model,currentIndex:4},gridSettingsModel:{},gameSettingsModel:{}});
+    vm.runInContext('Object.defineProperty(this,"homeSlotEnabled",{get:()=>settings["ShowcaseCollection"+homeSlot+"_Enabled"]==="Yes"}); Object.defineProperty(this,"homeSlotPrefix",{get:()=>"Collection "+homeSlot});',c);
+    for(const name of ["storageKey","syncOptionRows","thumbnailOptions","syncHomeOptions","selectHomeSlot","toggleHomeSlot"])
+        vm.runInContext(extract("Settings/SettingsScreen.qml",name),c);
+    c.syncHomeOptions();c.syncHomeOptions();
+    assert.equal(rows.length,7);
+    assert.deepEqual(rows.slice(2).map(r=>r.settingName),["Collection type","Number of games showcased","Thumbnail format","Allow video thumbnails","Hide titles in Home"]);
+    assert.equal(c.storageKey("Collection type",model),"Collection 3");
+    assert.equal(c.storageKey("Number of games showcased",model),"Collection 3 - Count");
+    assert.equal(c.storageKey("Thumbnail format",model),"Collection 3 - Thumbnail");
+    c.selectHomeSlot(5);
+    assert.equal(rows.length,4);
+    assert.equal(c.settingsList.currentIndex,1);
+    assert.equal(mem["Collection 5 - Enabled"],"No");
+    c.toggleHomeSlot(5);
+    assert.equal(rows.length,7);
+    assert.equal(mem["Collection 5 - Enabled"],"Yes");
+    assert.equal(mem["Collection 3 - Enabled"],"Yes");
+    c.toggleHomeSlot(3);
+    assert.equal(rows.length,4);
+    assert.equal(mem["Collection 3 - Enabled"],"No");
+    assert.equal(mem["Collection 5 - Enabled"],"Yes");
+    c.toggleHomeSlot(3);
+    assert.equal(rows.length,7);
+    assert.equal(mem["Collection 3 - Count"],"7");
+    assert.equal(mem["Collection 3 - Thumbnail"],"Tall");
+    c.settings.HomeAllowThumbVideo="Yes";c.syncHomeOptions();
+    assert.deepEqual(rows.map(r=>r.settingName),["On game select","Collections","Collection type","Number of games showcased","Thumbnail format",
+        "Allow video thumbnails","Play audio on video thumbnail","Hide logo when thumbnail video plays","Hide titles in Home"]);
+    assert.equal(c.storageKey("Play audio on video thumbnail",model),"Home play video thumbnail audio");
+    c.selectHomeSlot(0);assert.equal(c.homeSlot,1);
+    c.selectHomeSlot(6);assert.equal(c.homeSlot,5);
+});
+test("2.1: proxy per slot limita e mappa correttamente il gioco", () => {
+    const sourceList={currentGame:i=>({title:"Game "+i})};
+    const c=vm.createContext({sourceList,limited:{count:2,mapToSource:i=>i+4}});
+    vm.runInContext(extract("Lists/HomeCollectionModel.qml","currentGame"),c);
+    assert.equal(c.currentGame(0).title,"Game 4");
+    assert.equal(c.currentGame(1).title,"Game 5");
+    assert.equal(c.currentGame(2),null);
+    assert.equal(c.currentGame(-1),null);
+});
+test("2.1 beta05: anteprima di tutti gli slot abilitati nell'ordine configurato", () => {
+    const c=vm.createContext({});
+    for(const n of ["enabledCollections","visibleTileCount"])
+        vm.runInContext(extract("Settings/HomeCollectionPreview.qml",n),c);
+    const pref={};
+    for(let i=1;i<=5;i++){
+        const key="ShowcaseCollection"+i;
+        pref[key]="Collection "+i;
+        pref[key+"_Enabled"]=i===2?"No":"Yes";
+        pref[key+"_Count"]=i===1?"1":"20";
+        pref[key+"_Thumbnail"]=i===3?"Tall":"Wide";
+    }
+    const items=c.enabledCollections(pref);
+    assert.deepEqual(Array.from(items,x=>x.title),["Collection 1","Collection 3","Collection 4","Collection 5"]);
+    assert.equal(items[0].count,1);
+    assert.equal(items[1].format,"Tall");
+    assert.equal(c.visibleTileCount(1,540,80,4),1);
+    assert.equal(c.visibleTileCount(20,540,80,4),6);
+    assert.equal(c.visibleTileCount(20,540,35,4),13);
+    assert.equal(c.visibleTileCount(20,0,35,4),0);
+    assert.equal(c.visibleTileCount(20,540,0,4),0);
+    for(let i=1;i<=5;i++) pref["ShowcaseCollection"+i+"_Enabled"]="No";
+    assert.equal(c.enabledCollections(pref).length,0);
+});
+test("2.1 beta05: Preview apre e richiude senza scrivere preferenze", () => {
+    const events=[];
+    const c=vm.createContext({homePreviewSelected:false,
+        homePreview:{openPreview:()=>events.push("open")},
+        sfxAccept:{play:()=>events.push("accept")},
+        settingsList:{currentIndex:0,forceActiveFocus:()=>events.push("focus")},
+        settingsHelpModel:"settings",currentHelpbarModel:"preview"});
+    for(const n of ["openHomePreview","restoreHomePreviewFocus"])
+        vm.runInContext(extract("Settings/SettingsScreen.qml",n),c);
+    c.openHomePreview();assert.equal(c.homePreviewSelected,true);
+    c.restoreHomePreviewFocus();assert.equal(c.settingsList.currentIndex,1);
+    assert.equal(c.currentHelpbarModel,"settings");
+    assert.deepEqual(events,["open","accept","focus"]);
+});
+test("2.1 beta06: Wheel usa chiavi indipendenti e mantiene Grid/List", () => {
+    const rows=[{settingName:"Game View"}];
+    const model={get count(){return rows.length},get:i=>rows[i],insert:(i,r)=>rows.splice(i,0,r),append:r=>rows.push(r),remove:(i,n)=>rows.splice(i,n)};
+    const c=vm.createContext({settings:{PlatformView:"Wheel",WheelBackground:"None",WheelShowMedia:"Yes"},gridSettingsModel:model,gameSettingsModel:{},showcaseSettingsModel:{}});
+    for(const n of ["storageKey","syncOptionRows","thumbnailOptions","syncPlatformOptions"])
+        vm.runInContext(extract("Settings/SettingsScreen.qml",n),c);
+    c.syncPlatformOptions();c.syncPlatformOptions();
+    assert.deepEqual(rows.map(x=>x.settingName),["Game View","Wheel position","Wheel size","Highlight type","Background","Show description","Show media","Play audio on video previews"]);
+    assert.equal(c.storageKey("Background",model),"Wheel background");
+    assert.equal(c.storageKey("Show description",model),"Wheel show description");
+    c.settings.WheelBackground="Screenshot"; c.settings.WheelShowMedia="No";c.syncPlatformOptions();
+    assert.deepEqual(rows.map(x=>x.settingName),["Game View","Wheel position","Wheel size","Highlight type","Background","Show scanlines","Show description","Show media"]);
+    assert.equal(c.storageKey("Show scanlines",model),"Wheel show scanlines");
+    assert.equal(c.storageKey("Show media",model),"Wheel show media");
+    assert.equal(c.storageKey("Play audio on video previews",model),"Wheel video preview audio");
+    c.settings.PlatformView="Grid";c.syncPlatformOptions();
+    assert.equal(c.storageKey("On game select",model),"On game select");
+    assert.equal(rows[1].settingName,"On game select");
+    c.settings.PlatformView="List";c.syncPlatformOptions();
+    assert.equal(c.storageKey("Background",model),"List background");
+    assert.equal(rows[1].settingName,"List density");
+});
+test("2.1 beta06: media e metadati Wheel, senza copertine inventate", () => {
+    const plain=x=>JSON.parse(JSON.stringify(x));
+    assert.deepEqual(plain(call("wheelAssets",null)),{logo:"",video:"",screenshot:""});
+    assert.deepEqual(plain(call("wheelAssets",{assets:{boxFront:"box.jpg"}})),{logo:"",video:"",screenshot:""});
+    assert.deepEqual(plain(call("wheelAssets",{assets:{logo:"logo.png"}})),{logo:"logo.png",video:"",screenshot:""});
+    assert.deepEqual(plain(call("wheelAssets",{assets:{logo:"logo.png",screenshotList:["shot.png"],videoList:["video.mp4"]}})),{logo:"logo.png",video:"video.mp4",screenshot:"shot.png"});
+    assert.equal(call("wheelMetadata",{}),"");
+    assert.equal(call("wheelMetadata",{releaseYear:1996,publisher:"SNK",genre:"Action",players:2}),"1996  •  SNK  •  Action  •  Players: 2");
+});
+test("2.1 beta06: conferma e preferiti agiscono sul gioco del modello filtrato", () => {
+    const a={title:"A",favorite:false},b={title:"B",favorite:true};
+    const items=[a,b],events=[];
+    const c=vm.createContext({games:{currentGame:i=>items[i]||null},settings:{WheelGameAction:"Launch game"},
+        storedCollectionGameIndex:0,currentGame:null,sfxAccept:{play:()=>{}},sfxToggle:{play:()=>{}},
+        launchGame:g=>events.push(["launch",g]),gameDetails:g=>events.push(["details",g])});
+    for(const n of ["activateGame","toggleFavorite"])
+        vm.runInContext(extract("WheelView/WheelViewMenu.qml",n),c);
+    c.activateGame(-1);c.toggleFavorite(9);assert.equal(events.length,0);
+    c.activateGame(1);assert.equal(c.storedCollectionGameIndex,1);assert.equal(c.currentGame,b);
+    assert.deepEqual(events[0],["launch",b]);
+    c.toggleFavorite(1);assert.equal(b.favorite,false);assert.equal(a.favorite,false);
+    c.settings.WheelGameAction="Show details";c.activateGame(0);assert.deepEqual(events[1],["launch",a]);
+});
+test("2.1 beta06: ripristino Wheel per identita e indice valido", () => {
+    const a={title:"A",files:[{path:"a"}]},b={title:"B",files:[{path:"b"}]};
+    let pos=-1;
+    const c=vm.createContext({Utils:ctx,games:{currentGame:i=>[b,a][i]},wheel:{count:2,currentIndex:0,forceLayout(){},positionViewAtIndex:i=>pos=i},
+        restoreGridSelection:true,restoreGameIdentity:call("gameIdentity",a),restoreFallbackIdentity:"",
+        storedCollectionGameIndex:0,ListView:{Center:0}});
+    vm.runInContext(extract("WheelView/WheelViewMenu.qml","restoreWheelSelection"),c);
+    c.restoreWheelSelection();assert.equal(c.wheel.currentIndex,1);assert.equal(pos,1);assert.equal(c.restoreGridSelection,false);
+});
+test("2.1 beta07: sequenza completa screenshot, video, screenshot senza duplicati", () => {
+    const plain=x=>JSON.parse(JSON.stringify(x));
+    const game={assets:{screenshotList:["a.png","b.png","a.png","","c.png","d.png"],videoList:["","v.mp4","v2.mp4"],logo:"logo.png"}};
+    const items=call("wheelMediaSequence",game,true);
+    assert.deepEqual(plain(items),[
+        {kind:"image",source:"a.png"},{kind:"video",source:"v.mp4"},
+        {kind:"image",source:"b.png"},{kind:"image",source:"c.png"},{kind:"image",source:"d.png"}]);
+    assert.deepEqual(plain(call("wheelMediaSequence",game,false)).map(x=>x.source),["a.png","b.png","c.png","d.png"]);
+    assert.equal(call("nextWheelMediaIndex",items,4,[],true),0);
+    assert.equal(call("nextWheelMediaIndex",items,0,[],false),2);
+    assert.equal(call("nextWheelMediaIndex",items,0,[1,2],true),3);
+    assert.equal(call("nextWheelMediaIndex",items,0,[1,2,3,4],true),0);
+    assert.equal(call("nextWheelMediaIndex",items,0,[0,1,2,3,4],true),-1);
+    assert.deepEqual(plain(call("wheelMediaSequence",{assets:{videoList:["v.mp4"]}},true)),[{kind:"video",source:"v.mp4"}]);
+    assert.deepEqual(plain(call("wheelMediaSequence",{assets:{logo:"logo.png"}},true)),[]);
+    assert.deepEqual(plain(call("wheelMediaSequence",{assets:{screenshotList:[],screenshots:["alt.png"]}},true)),[{kind:"image",source:"alt.png"}]);
+    assert.equal(call("nextWheelMediaIndex",[],0,[],true),-1);
+});
+test("2.1 beta07: cambio media rimuove il poster, fine video e fallback", () => {
+    const events=[];
+    const timer=name=>({stop:()=>events.push(name+":stop"),restart:()=>events.push(name+":restart")});
+    const c=vm.createContext({Utils:ctx,entries:[{kind:"image",source:"a.png"},{kind:"video",source:"v.mp4"},{kind:"image",source:"b.png"}],
+        fallbackLogo:"logo.png",fallbackFailed:false,failedIndices:[],currentIndex:-1,pendingIndex:-1,
+        currentKind:"",currentSource:"",hasMedia:false,switching:false,initialized:true,running:true,videoRequested:false,
+        Image:{Ready:1,Error:2},still:{status:1},mediaFade:0,slideTimer:timer("slide"),settleTimer:timer("settle"),
+        failureTimer:timer("failure"),resetTimer:timer("reset"),
+        fadeIn:{...timer("fadeIn"),running:false},fadeOut:{...timer("fadeOut"),running:false}});
+    for(const n of ["queueReset","resetSequence","showEntry","settleImage","reveal","scheduleSlide","advance","skipFailed"])
+        vm.runInContext(extract("WheelView/WheelMediaSequence.qml",n),c);
+    c.resetSequence();assert.equal(c.currentSource,"a.png");assert.equal(c.videoRequested,false);assert.equal(c.mediaFade,1);
+    c.mediaFade=0;c.scheduleSlide();assert.equal(c.slideTimer.interval,1600);
+    c.advance();assert.equal(c.pendingIndex,1);c.showEntry(c.pendingIndex);
+    assert.equal(c.currentKind,"video");assert.equal(c.currentSource,"v.mp4");assert.equal(c.videoRequested,true);assert.equal(c.mediaFade,1);
+    c.mediaFade=0;c.advance();c.showEntry(c.pendingIndex);
+    assert.equal(c.currentSource,"b.png");assert.equal(c.videoRequested,false);
+    c.scheduleSlide();assert.equal(c.slideTimer.interval,3000);
+    c.mediaFade=0;c.advance();c.showEntry(c.pendingIndex);assert.equal(c.currentSource,"a.png");
+    c.showEntry(1);c.skipFailed();assert.equal(c.currentSource,"b.png");assert.equal(c.videoRequested,false);
+    c.showEntry(2);c.skipFailed();assert.equal(c.currentSource,"a.png");
+    c.skipFailed();assert.equal(c.currentSource,"logo.png");assert.equal(c.currentIndex,-1);
+    c.skipFailed();assert.equal(c.hasMedia,false);assert.equal(c.currentSource,"");
+    c.running=false;c.queueReset();assert.equal(c.videoRequested,false);assert.equal(c.currentSource,"");
+    c.resetSequence();assert.equal(c.currentSource,"a.png");
+});
+test("2.1 beta07: segnale di fine video soltanto per contenuto non in loop", () => {
+    let count=0;
+    const c=vm.createContext({wanted:true,retiring:false,loop:true,logEvent(){},logState(){},lastProgress:10,nextLogPosition:1000,playbackFinished:()=>count++});
+    vm.runInContext(extract("Global/PreviewPlayer.qml","finish"),c);
+    c.finish();assert.equal(count,0);
+    c.loop=false;c.finish();assert.equal(count,1);
+    c.wanted=false;c.finish();assert.equal(count,1);
+    c.wanted=true;c.retiring=true;c.finish();assert.equal(count,1);
+});
+test("2.1 beta09: arco Wheel esponenziale, speculare e senza ritaglio", () => {
+    for (const width of [250,400,600]) {
+        let previous = -Infinity;
+        for (let d=0; d<=6; d++) {
+            const scale=call("wheelLogoScale",d);
+            assert.ok(Math.abs(scale-Math.pow(.8,d))<1e-10);
+            assert.equal(scale,call("wheelLogoScale",-d));
+            const position=call("wheelLogoOffset",width,scale,call("wheelArcPosition",d),24,5,false);
+            assert.equal(call("wheelLogoOffset",width,scale,call("wheelArcPosition",-d),24,5,true),-position);
+            assert.ok(position>previous);
+            previous=position;
+            const logoWidth=(width-24)*scale;
+            assert.ok(width/2+position+logoWidth/2<=width);
+        }
+    }
+});
+test("2.1 beta09: intervalli verticali progressivi, fino a 13 loghi", () => {
+    const expected=[.85,.65,.48,.33,.23,.16];
+    let last=0;
+    for(let d=1;d<=6;d++){
+        const position=call("wheelArcPosition",d);
+        assert.ok(Math.abs((position-last)*5.8-expected[d-1])<1e-9);
+        assert.equal(call("wheelArcPosition",-d),-position);
+        const mid=call("wheelArcPosition",d-.5);
+        assert.ok(mid>last&&mid<position);
+        last=position;
+    }
+    assert.ok(last<.5);
+    assert.ok(call("wheelArcPosition",8)>.5);
+});
+test("2.1 beta09: opacità prospettica e dissolvenza su entrambi i bordi", () => {
+    for(const central of [.145,.173,.20]){
+        let previous=2;
+        for(let d=0;d<7;d+=.05){
+            const pos=call("wheelArcPosition",d),h=central*call("wheelLogoScale",d);
+            const opacity=call("wheelLogoOpacity",d,pos,h);
+            assert.ok(opacity<=previous+1e-9);
+            assert.equal(opacity,call("wheelLogoOpacity",-d,-pos,h));
+            if(d===0) assert.equal(opacity,1);
+            if(Math.abs(pos)+h/2>=.5) assert.equal(opacity,0);
+            previous=opacity;
+        }
+        const outer=call("wheelLogoOpacity",6,call("wheelArcPosition",6),central*call("wheelLogoScale",6));
+        assert.ok(outer<.04);
+    }
+});
+test("2.1 beta08: cornice Wheel solo sul reale formato video, MediaView invariato", () => {
+    const rect=(x,y,width,height)=>({x,y,width,height});
+    const output={contentRect:rect(0,0,600,400),sourceRect:rect(0,0,0,0)};
+    const c=vm.createContext({Qt:{rect},playerLoader:{item:{output}},ready:false,fitBoundsFromSource:true,width:600,height:400});
+    vm.runInContext(extract("Global/PreviewPlayer.qml","videoBounds"),c);
+    assert.deepEqual(c.videoBounds(),rect(0,0,0,0));
+    c.ready=true;assert.deepEqual(c.videoBounds(),rect(0,0,0,0));
+    output.sourceRect=rect(0,0,320,240);
+    const fitted=c.videoBounds();
+    assert.ok(Math.abs(fitted.x-100/3)<1e-8);
+    assert.ok(Math.abs(fitted.width-1600/3)<1e-8);
+    assert.equal(fitted.height,400);
+    output.sourceRect=rect(0,0,1920,1080);
+    assert.deepEqual(c.videoBounds(),rect(0,31.25,600,337.5));
+    c.fitBoundsFromSource=false;
+    assert.deepEqual(c.videoBounds(),output.contentRect);
+});
+test("2.1 beta10: migrazione video indipendente per Home, Grid e Wheel", () => {
+    const mem={"Allow video thumbnails":"No","Play video thumbnail audio":"Yes","Hide logo when thumbnail video plays":"Yes","Wheel show game info":"No"};
+    const c=vm.createContext({api:{memory:{has:k=>Object.prototype.hasOwnProperty.call(mem,k),get:k=>mem[k]}}});
+    for(const name of ["preference","beta14ThemeColor","mousePointerPreference","beta13Preference","readSettings"])
+        vm.runInContext(extract("theme.qml",name),c);
+    const first=c.readSettings();
+    assert.equal(first.HomeAllowThumbVideo,"No");assert.equal(first.GridAllowThumbVideo,"No");
+    assert.equal(first.HomeThumbVideoAudio,"Yes");assert.equal(first.GridThumbVideoAudio,"Yes");
+    assert.equal(first.WheelVideoPreviewAudio,"Yes");assert.equal(first.HomeHideLogo,"Yes");
+    assert.equal(first.GridHideLogo,"Yes");assert.equal(first.WheelShowMedia,"Yes");
+    assert.equal(first.WheelShowDescription,"Yes");assert.equal(first.WheelShowInfo,undefined);
+    mem["Home allow video thumbnails"]="Yes";mem["Grid play video thumbnail audio"]="No";
+    mem["Wheel video preview audio"]="No";mem["Wheel show description"]="No";
+    const next=c.readSettings();
+    assert.equal(next.HomeAllowThumbVideo,"Yes");assert.equal(next.GridAllowThumbVideo,"No");
+    assert.equal(next.HomeThumbVideoAudio,"Yes");assert.equal(next.GridThumbVideoAudio,"No");
+    assert.equal(next.WheelVideoPreviewAudio,"No");assert.equal(next.WheelShowDescription,"No");
+});
+test("2.1 beta10: background Canvas carica, libera e non ricarica lo stesso URL", () => {
+    const events=[];
+    const c=vm.createContext({available:false,source:"a.png",loadedUrl:"",showScanlines:false,scanlinesRequested:false,scanlineUrl:"scanlines.png",
+        loadImage:u=>events.push(["load",u]),unloadImage:u=>events.push(["unload",u]),requestPaint:()=>events.push(["paint"])});
+    vm.runInContext(extract("WheelView/WheelBackground.qml","syncSource"),c);
+    c.syncSource();assert.deepEqual(events,[]);
+    c.available=true;c.syncSource();assert.deepEqual(events,[["load","a.png"],["paint"]]);
+    c.source="b.png";c.syncSource();assert.equal(c.loadedUrl,"b.png");
+    assert.deepEqual(events.slice(-3),[["unload","a.png"],["load","b.png"],["paint"]]);
+    c.syncSource();assert.deepEqual(events.slice(-1),[["paint"]]);
+    c.source="";c.syncSource();assert.equal(c.loadedUrl,"");
+    assert.deepEqual(events.slice(-2),[["unload","b.png"],["paint"]]);
+});
+test("2.1 beta10: opacità del focus distinta, arco verticale al centro", () => {
+    assert.equal(call("wheelLogoOpacity",0,0,.17),1);
+    assert.equal(call("wheelLogoOpacity",1,call("wheelArcPosition",1),.17*.8),.4);
+    assert.equal(call("wheelLogoOpacity",2,call("wheelArcPosition",2),.17*.64),.25);
+    const offset=d=>call("wheelLogoOffset",400,call("wheelLogoScale",d),call("wheelArcPosition",d),24,5,false);
+    assert.ok(offset(.1)-offset(0)<(offset(1)-offset(0))*.05);
+    assert.ok(offset(5)-offset(4)>offset(1)-offset(0));
+});
+test("2.1 beta10: background disegna soltanto immagine corrente pronta e maschera entrambi gli assi", () => {
+    const draw=[],ready=new Set();
+    const ctx={reset(){},clearRect(){draw.push("clear");},drawImage:(...a)=>draw.push(a),
+        createLinearGradient:(...a)=>({addColorStop(){}}),fillRect(){draw.push(this.globalCompositeOperation);}};
+    const dimensions={source:"a.png",status:1,sourceSize:{width:400,height:200}};
+    const c=vm.createContext({width:600,height:400,loadedUrl:"a.png",source:"a.png",dimensions,
+        Image:{Ready:1},showScanlines:false,feather:.18,imageOpacity:.15,scanlineOpacity:.2,isImageLoaded:u=>ready.has(u)});
+    vm.runInContext(extract("WheelView/WheelBackground.qml","paintFrame"),c);
+    c.paintFrame(ctx);assert.deepEqual(draw,["clear"]);
+    ready.add("a.png");draw.length=0;c.paintFrame(ctx);
+    assert.deepEqual(draw,["clear",["a.png",-100,0,800,400],"destination-in","destination-in"]);
+    c.source="b.png";draw.length=0;c.paintFrame(ctx);assert.deepEqual(draw,["clear"]);
+    c.loadedUrl="b.png";ready.add("b.png");draw.length=0;c.paintFrame(ctx);
+    assert.deepEqual(draw,["clear"]);
+    dimensions.source="b.png";draw.length=0;c.paintFrame(ctx);
+    assert.equal(draw[1][0],"b.png");
+    c.source="";draw.length=0;c.paintFrame(ctx);assert.deepEqual(draw,["clear"]);
+});
+test("2.1 beta12: sfondo Wheel disegna soltanto artwork e maschera", () => {
+    const drawn=[],ready=new Set(["a.png"]);
+    const ctx={reset(){},clearRect(){},drawImage(...a){drawn.push([this.globalAlpha,...a]);},
+        createLinearGradient:()=>({addColorStop(){}}),fillRect(){drawn.push([this.globalAlpha,this.globalCompositeOperation]);}};
+    const c=vm.createContext({width:600,height:400,loadedUrl:"a.png",source:"a.png",dimensions:{source:"a.png",status:1,sourceSize:{width:400,height:200}},
+        Image:{Ready:1},feather:.18,imageOpacity:.15,isImageLoaded:u=>ready.has(u)});
+    vm.runInContext(extract("WheelView/WheelBackground.qml","paintFrame"),c);
+    c.paintFrame(ctx);
+    assert.deepEqual(drawn,[[.15,"a.png",-100,0,800,400],[1,"destination-in"],[1,"destination-in"]]);
+    c.source="";drawn.length=0;c.paintFrame(ctx);assert.equal(drawn.length,0);
+});
+test("2.1 beta12: ingresso Home seleziona e mette a fuoco il gioco, non la riga", () => {
+    let events=[];
+    const collectionList={count:5,currentIndex:-1,savedIndex:0,forceActiveFocus(){events.push(this.currentIndex);}};
+    const c=vm.createContext({root:{enabled:true},collectionList});
+    vm.runInContext(extract("Global/HorizontalCollection.qml","focusCurrentGame"),c);
+    assert.equal(c.focusCurrentGame(),true);assert.deepEqual(events,[0]);
+    collectionList.currentIndex=3;assert.equal(c.focusCurrentGame(),true);assert.deepEqual(events,[0,3]);
+    collectionList.currentIndex=-1;collectionList.savedIndex=9;assert.equal(c.focusCurrentGame(),true);assert.deepEqual(events,[0,3,4]);
+    c.root.enabled=false;assert.equal(c.focusCurrentGame(),false);
+    c.root.enabled=true;collectionList.count=0;assert.equal(c.focusCurrentGame(),false);
+    assert.deepEqual(events,[0,3,4]);
+});
+test("2.1 beta12: ingresso Home salta le righe non disponibili e passa focus alla riga valida", () => {
+    const events=[];
+    const rows=[{enabled:false},{enabled:true,focusCurrentGame(){events.push("row1");return true;}},{enabled:true,focusCurrentGame(){events.push("row2");return true;}}];
+    const mainList={currentIndex:0,currentItem:rows[0],moveEnabled(){this.currentIndex=1;this.currentItem=rows[1];return true;}};
+    const c=vm.createContext({mainList,mainModel:{count:rows.length,get:i=>rows[i]},restoreLaunchedHomeGame(){},focusPlatformBar(){events.push("bar");},
+        positionRestoredHomeGame(){events.push("align");},homeRestore:{restart(){events.push("align scheduled");}}});
+    for (const n of ["focusSelectedRow","activateContent"]) vm.runInContext(extract("ShowcaseView/ShowcaseViewMenu.qml",n),c);
+    c.activateContent();assert.deepEqual(events,["row1","align","align scheduled"]);
+    mainList.currentIndex=2;mainList.currentItem=null;
+    assert.equal(c.focusSelectedRow(),true);assert.equal(events.at(-1),"row2");
+    c.activateContent();assert.equal(events.at(-2),"row2");
+    rows[2].enabled=false;assert.equal(c.focusSelectedRow(),false);
+    mainList.currentItem=rows[2];mainList.moveEnabled=()=>false;c.activateContent();assert.equal(events.at(-1),"bar");
+});
+test("2.1 beta11: livelli prospettici approvati, separati dal fade", () => {
+    for(const [distance,opacity] of [[0,1],[1,.4],[2,.25],[3,.15],[4,.09],[5,.05],[6,.02],[7,0]]){
+        assert.ok(Math.abs(call("wheelLogoOpacity",distance,0,0)-opacity)<1e-10);
+        assert.ok(Math.abs(call("wheelLogoOpacity",-distance,0,0)-opacity)<1e-10);
+    }
+});
+test("2.1 beta13: tutte le chiavi attive respingono valori deprecati o invalidi", () => {
+    const mem={}; let writes=0;
+    const c=vm.createContext({api:{memory:{has:k=>Object.hasOwn(mem,k),get:k=>mem[k],set(){writes++;}}}});
+    for(const name of ["preference","beta14ThemeColor","mousePointerPreference","beta13Preference","readSettings"])
+        vm.runInContext(extract("theme.qml",name),c);
+    const keys=[...extract("theme.qml","readSettings").matchAll(/beta13Preference\("([^"]+)"\)/g)].map(m=>m[1]).concat("Debug mode");
+    assert.equal(keys.length,65);
+    const defaults=Object.fromEntries(keys.map(k=>[k,c.beta13Preference(k)]));
+    for(const k of keys) {
+        for(const invalid of ["obsolete-value",null,undefined,""]) {
+            mem[k]=invalid;
+            assert.equal(c.beta13Preference(k),defaults[k],k+" invalid "+invalid);
+            delete mem[k];
+        }
+    }
+    Object.assign(mem,{"Number of games showcased":"31","Collection 1":"None","Allow video thumbnails":"No",
+        "Play video thumbnail audio":"Yes","Hide logo when thumbnail video plays":"Yes","Wheel on game select":"Show details",
+        "Number of columns":"99","Game View":"invalid","Tall - Ratio":"0.70","Wide - Ratio":"0.7"});
+    const v=c.readSettings();
+    assert.equal(v.GridColumns,"4");assert.equal(v.PlatformView,"Grid");
+    assert.equal(v.ShowcaseCollection1_Enabled,"No");assert.equal(v.ShowcaseCollection1_Count,"31");
+    assert.equal(v.HomeAllowThumbVideo,"No");assert.equal(v.GridAllowThumbVideo,"No");
+    assert.equal(v.WheelVideoPreviewAudio,"Yes");assert.equal(v.WheelGameAction,undefined);
+    assert.equal(v.TallRatio,"0.7");assert.equal(v.WideRatio,"0.70");
+    assert.equal(c.beta13Preference("Wheel on game select"),undefined);
+    assert.equal(writes,0);
+});
+test("2.1 beta13: campioni Box Art unici e ratio mediano stabile", () => {
+    const rows=Array.from({length:100},(_,i)=>({assets:{boxFront:"file"+i+".png"}}));
+    const collection={games:{count:rows.length,get:i=>rows[i]}};
+    const sampled=Array.from(call("boxArtProbeSources",collection));
+    assert.equal(sampled.length,9);assert.equal(new Set(sampled).size,9);
+    assert.equal(sampled[0],"file0.png");assert.ok(sampled.some(s=>Number(s.match(/\d+/)[0])>80));
+    assert.deepEqual(Array.from(call("boxArtProbeSources",null)),[]);
+    assert.equal(call("boxArtCellRatio",[0.72,0.70,0.68,1.5,1.6]),0.72);
+    assert.equal(call("boxArtCellRatio",[1.4,1.5,1.6,0.68,0.7]),1.4);
+    assert.equal(call("boxArtCellRatio",[NaN,0,-1]),1.5);
+    assert.equal(call("boxArtCellRatio",[3]),1.65);assert.equal(call("boxArtCellRatio",[0.3]),0.65);
+});
+test("2.1 beta13: geometria pubblicata soltanto dopo esito di tutti i campioni", () => {
+    const collection={name:"SNES"},next={name:"Vector"};
+    const Image={Ready:1,Loading:2,Error:3,Null:0};
+    const probes=[{status:Image.Ready,paintedWidth:100,paintedHeight:65},
+        {status:Image.Loading,paintedWidth:100,paintedHeight:100}];
+    const c=vm.createContext({initialized:true,building:false,ready:false,samplingEnabled:true,probes,
+        Image,Utils:ctx,collection,committedCollection:null,ratio:1.5});
+    vm.runInContext(extract("GridView/GridSpacer.qml","finishIfReady"),c);
+    c.finishIfReady();assert.equal(c.ready,false);assert.equal(c.ratio,1.5);
+    probes[1].status=Image.Error;c.finishIfReady();
+    assert.equal(c.ready,true);assert.equal(c.ratio,.65);assert.equal(c.committedCollection,collection);
+    probes[0].paintedHeight=150;c.finishIfReady();assert.equal(c.ratio,.65);
+    c.collection=next;c.committedCollection=null;c.ready=false;c.probes=[{status:Image.Ready,paintedWidth:60,paintedHeight:90}];
+    c.finishIfReady();assert.equal(c.ready,true);assert.equal(c.ratio,1.5);assert.equal(c.committedCollection,next);
+});
+test("2.1 beta13: indicatore proporzionale e contrasto automatico", () => {
+    const c=vm.createContext({vpx:n=>n});
+    for(const name of ["accentLuminance","badgeDiameter"])
+        vm.runInContext(extract("Global/ThumbnailFavorite.qml",name),c);
+    assert.equal(c.badgeDiameter(120,180),20);
+    assert.ok(Math.abs(c.badgeDiameter(200,300)-28)<.001);
+    assert.equal(c.badgeDiameter(320,480),44);
+    assert.equal(c.badgeDiameter(0,100),0);
+    assert.ok(c.accentLuminance({r:0.19,g:0.20,b:0.23})<.179);
+    assert.ok(c.accentLuminance({r:0.898,g:0.51,b:0})>.179);
+});
+test("2.1 beta13: descrizione riparte solo se il testo eccede la finestra", () => {
+    let events=[];
+    const c=vm.createContext({scrollCycle:{stop(){events.push("stop");},start(){events.push("start");}},
+        running:true,height:200,distance:0,offset:50});
+    vm.runInContext(extract("WheelView/WheelDescription.qml","resetScroll"),c);
+    c.resetScroll();assert.equal(c.offset,0);assert.deepEqual(events,["stop"]);
+    events=[];c.distance=90;c.resetScroll();assert.deepEqual(events,["stop","start"]);
+    events=[];c.running=false;c.offset=20;c.resetScroll();assert.equal(c.offset,0);assert.deepEqual(events,["stop"]);
+});
+test("2.1 beta14: bordi proporzionali, velocità e area della guida", () => {
+    const c=vm.createContext({});
+    vm.runInContext(extract("Global/EdgeAutoScroll.qml","zoneAt"),c);
+    const zone=(x,y)=>c.zoneAt(x,y,100,200,600,900,1000);
+    assert.equal(zone(100,199).direction,0);
+    assert.equal(zone(99,200).direction,0);
+    assert.equal(zone(700,900).direction,0);
+    assert.equal(zone(300,200).direction,-1);
+    assert.equal(zone(300,200).speed,1);
+    assert.equal(zone(300,304).direction,-1);
+    assert.ok(zone(300,304).speed < .26);
+    assert.equal(zone(300,305).direction,0);
+    assert.equal(zone(300,500).direction,0);
+    assert.equal(zone(300,795).direction,1);
+    assert.equal(zone(300,795).speed,.25);
+    assert.ok(Math.abs(zone(300,847.5).speed-.625)<1e-8);
+    assert.equal(zone(300,900).speed,1);
+    assert.equal(zone(300,999).speed,1);
+    assert.equal(zone(300,1000).direction,0);
+});
+test("2.1 beta14: sosta, ripetizione continua, cambio lato e arresto", () => {
+    let moves=[], dwellStarts=0, repeatStops=0, exhausted=false;
+    const c=vm.createContext({direction:0,speed:0,stepElapsed:0,lastTickTime:0,navigationRepeatPeriod:150,permitted:true,helpTop:900,
+        coordinateRoot:{height:1000},
+        owner:{edgeScrollViewport:{width:300,height:700,mapToItem:()=>({x:300,y:200})},
+            edgeScrollStep(d){moves.push(d);return !exhausted;}},
+        dwell:{stop(){},start(){dwellStarts++;}},repeatStep:{stop(){repeatStops++;}}});
+    for(const name of ["zoneAt","cancel","updatePosition","advance","periodForSpeed","repeatTick"])
+        vm.runInContext(extract("Global/EdgeAutoScroll.qml",name),c);
+    assert.equal(c.updatePosition(400,801),true);
+    assert.equal(c.direction,1);assert.equal(dwellStarts,1);assert.equal(moves.length,0);
+    c.updatePosition(400,950);assert.equal(dwellStarts,1);assert.equal(c.speed,1);
+    assert.equal(c.advance(),true);assert.deepEqual(moves,[1]);
+    c.repeatTick(50);c.repeatTick(50);assert.equal(moves.length,1);
+    c.repeatTick(50);assert.deepEqual(moves,[1,1]);
+    c.updatePosition(400,795);assert.equal(c.speed,.25);assert.equal(dwellStarts,1);
+    for(let i=0;i<11;i++)c.repeatTick(50);
+    assert.equal(moves.length,2);
+    c.repeatTick(50);assert.equal(moves.length,3);
+    c.updatePosition(400,200);assert.equal(dwellStarts,2);assert.equal(c.direction,-1);
+    c.advance();assert.equal(moves.at(-1),-1);
+    c.updatePosition(400,500);assert.equal(c.direction,0);
+    c.repeatTick(50);assert.equal(moves.length,4);
+    c.updatePosition(400,950);exhausted=true;c.advance();assert.equal(c.direction,0);
+    exhausted=false;c.updatePosition(400,950);c.permitted=false;c.repeatTick(50);
+    assert.equal(c.direction,0);assert.equal(c.speed,0);assert.ok(repeatStops>0);
+    assert.equal(c.updatePosition(400,950),false);
+});
+test("2.1 beta14: adattatori rispettano i limiti e il focus", () => {
+    const grid=vm.createContext({edgeScrollAllowed:true,gamegrid:{forceActiveFocus(){this.focused=true;}},
+        moveGridVertically(d,r,s){assert.equal(d,1);assert.equal(r,true);assert.equal(s,true);return true;}});
+    vm.runInContext(extract("GridView/GridViewMenu.qml","edgeScrollStep"),grid);
+    assert.equal(grid.edgeScrollStep(1),true);assert.equal(grid.gamegrid.focused,true);
+    grid.edgeScrollAllowed=false;assert.equal(grid.edgeScrollStep(1),false);
+    const list=vm.createContext({edgeScrollAllowed:true,gameLocked:true,
+        softwarelist:{count:3,currentIndex:1,forceActiveFocus(){this.focused=true;}}});
+    vm.runInContext(extract("VerticalList/SoftwareListMenu.qml","edgeScrollStep"),list);
+    assert.equal(list.edgeScrollStep(1),true);assert.equal(list.softwarelist.currentIndex,2);
+    assert.equal(list.gameLocked,false);assert.equal(list.softwarelist.focused,true);
+    assert.equal(list.edgeScrollStep(1),false);assert.equal(list.edgeScrollStep(-1),true);
+    const wheel=vm.createContext({edgeScrollAllowed:true,wheel:{count:3,currentIndex:0},
+        pointGame(i){wheel.wheel.currentIndex=i;}});
+    vm.runInContext(extract("WheelView/WheelViewMenu.qml","edgeScrollStep"),wheel);
+    assert.equal(wheel.edgeScrollStep(-1),false);assert.equal(wheel.edgeScrollStep(1),true);
+    assert.equal(wheel.wheel.currentIndex,1);wheel.edgeScrollAllowed=false;
+    assert.equal(wheel.edgeScrollStep(1),false);
+});
+test("2.1 beta15: cadenza verticale misurata e curva fino al bordo", () => {
+    const c=vm.createContext({navigationRepeatPeriod:65,lastRepeatTime:0,lastRepeatDirection:0,repeatSamples:[]});
+    for(const n of ["observeNavigationRepeat","periodForSpeed"])
+        vm.runInContext(extract("Global/EdgeAutoScroll.qml",n),c);
+    assert.ok(Math.abs(c.periodForSpeed(.25,65)-600)<1e-8);
+    assert.ok(Math.abs(c.periodForSpeed(1,65)-65)<1e-8);
+    assert.ok(c.periodForSpeed(.625,65)>65);
+    c.observeNavigationRepeat(1,false,1000);
+    for(const t of [1400,1450,1500,1550,1600])c.observeNavigationRepeat(1,true,t);
+    assert.equal(c.navigationRepeatPeriod,50);
+    c.observeNavigationRepeat(-1,false,2000);
+    for(const t of [2500,2580,2660,2740,2820])c.observeNavigationRepeat(-1,true,t);
+    assert.equal(c.navigationRepeatPeriod,80);
+    c.observeNavigationRepeat(-1,true,5000);
+    assert.equal(c.navigationRepeatPeriod,80);
+    assert.ok(Math.abs(c.periodForSpeed(1,c.navigationRepeatPeriod)-80)<1e-8);
+    assert.ok(c.periodForSpeed(.925,80)<100);
+});
+test("List Full: avvio diretto del gioco esatto senza azioni laterali", () => {
+    const games=[{title:"A"},{title:"B"},{title:"C"}];
+    const launched=[],sounds=[];
+    const c=vm.createContext({fullList:true,gameLocked:false,storedCollectionGameIndex:-1,currentGame:null,
+        game:games[0],softwarelist:{count:3,currentIndex:0,forceActiveFocus(){this.focused=true;}},
+        verticalGames:{currentGame:i=>games[i]},sfxAccept:{play(){sounds.push("accept");}},
+        launchGame(g){launched.push(g);},focusActions(){throw new Error("panel not available");}});
+    vm.runInContext(extract("VerticalList/SoftwareListMenu.qml","selectListGame"),c);
+    vm.runInContext(extract("VerticalList/SoftwareListMenu.qml","pointGame"),c);
+    c.pointGame(1);assert.equal(c.softwarelist.currentIndex,1);assert.equal(launched.length,0);
+    c.selectListGame(1,false);assert.equal(launched[0],games[1]);assert.equal(c.storedCollectionGameIndex,1);
+    c.selectListGame(2,true);assert.equal(launched[1],games[2]);assert.equal(c.currentGame,games[2]);
+    assert.equal(c.gameLocked,false);assert.deepEqual(sounds,["accept","accept"]);
+    c.selectListGame(-1,true);c.selectListGame(3,false);assert.equal(launched.length,2);
+});
+test("List Full: guida coerente e azioni non raggiungibili", () => {
+    const help=(i)=>({count:i+1,name:"Select",get(){return {name:this.name};},setProperty(index,k,v){assert.equal(index,i);assert.equal(k,"name");this.name=v;}});
+    let launches=0;
+    const c=vm.createContext({fullList:true,root:{activeFocus:true},galleryOpen:false,letterPickerOpen:false,
+        softwarelist:{activeFocus:true},letterHelp:help(3),listHelp:help(3),panelHelp:help(1),
+        sortByIndex:0,currentHelpbarModel:null,game:{},panelActions:null,panelMedia:null,
+        gameMedia:[],launchGame(){launches++;}});
+    for (const n of ["refreshHelp","focusActions","activateAction","pointAction","showMedia"])
+        vm.runInContext(extract("VerticalList/SoftwareListMenu.qml",n),c);
+    c.refreshHelp();assert.equal(c.letterHelp.name,"Launch");assert.equal(c.listHelp.name,"Launch");
+    assert.equal(c.currentHelpbarModel,c.letterHelp);
+    c.sortByIndex=1;c.refreshHelp();assert.equal(c.currentHelpbarModel,c.listHelp);
+    c.focusActions();c.activateAction();c.pointAction(0);c.showMedia(0);assert.equal(launches,0);
+    c.fullList=false;c.refreshHelp();assert.equal(c.letterHelp.name,"Select");assert.equal(c.listHelp.name,"Select");
+    c.softwarelist.activeFocus=false;c.panelActions={activeFocus:true};
+    for (const [index,label] of [[0,"Launch"],[1,"Toggle favorite"],[2,"Back"]]) {
+        c.actionIndex=index;c.refreshHelp();
+        assert.equal(c.panelHelp.name,label);assert.equal(c.currentHelpbarModel,c.panelHelp);
+    }
+    c.panelActions.activeFocus=false;c.panelMedia={activeFocus:true};c.refreshHelp();assert.equal(c.panelHelp.name,"Select");
+    c.panelMedia.activeFocus=false;c.currentHelpbarModel="filterHelp";c.refreshHelp();assert.equal(c.currentHelpbarModel,"filterHelp");
+    c.letterPickerOpen=true;c.softwarelist.activeFocus=true;c.currentHelpbarModel="alphabet";c.refreshHelp();
+    assert.equal(c.currentHelpbarModel,"alphabet");
+});
+test("Help: Home e Grid risolvono Launch indipendentemente", () => {
+    const help=(i)=>({count:i+1,name:"View details",get(){return {name:this.name};},setProperty(index,k,v){assert.equal(index,i);assert.equal(k,"name");this.name=v;}});
+    const h=vm.createContext({acceptHelpLabel:"Launch",gridviewHelpModel:help(2),currentHelpbarModel:null});
+    vm.runInContext(extract("ShowcaseView/ShowcaseViewMenu.qml","refreshHomeHelp"),h);
+    h.refreshHomeHelp();assert.equal(h.gridviewHelpModel.name,"Launch");assert.equal(h.currentHelpbarModel,h.gridviewHelpModel);
+    const g=vm.createContext({acceptHelpLabel:"View details",gridviewHelpModel:help(3),titlegridviewHelpModel:help(3),sortByIndex:0,currentHelpbarModel:null});
+    vm.runInContext(extract("GridView/GridViewMenu.qml","refreshGridHelp"),g);
+    g.refreshGridHelp();assert.equal(g.currentHelpbarModel,g.titlegridviewHelpModel);assert.equal(g.gridviewHelpModel.name,"View details");
+    g.acceptHelpLabel="Launch";g.sortByIndex=1;g.refreshGridHelp();assert.equal(g.currentHelpbarModel,g.gridviewHelpModel);
+    assert.equal(g.gridviewHelpModel.name,"Launch");assert.equal(g.titlegridviewHelpModel.name,"Launch");
+    h.acceptHelpLabel="View details";h.refreshHomeHelp();assert.equal(h.gridviewHelpModel.name,"View details");assert.equal(g.gridviewHelpModel.name,"Launch");
+});
+test("List: allineamento indipendente da larghezza e preferiti", () => {
+    const source=read("VerticalList/SoftwareListMenu.qml");
+    const expression=source.match(/readonly property int titleAlignment: ([^\n]+\n[^\n]+)/)[1];
+    const c=vm.createContext({settings:{},Text:{AlignLeft:1,AlignHCenter:4,AlignRight:2}});
+    for (const width of ["20%","30%","40%","50%","Full"]) {
+        c.settings.ListWidth=width;
+        for (const [value,result] of [["Left",1],["Center",4],["Right",2],["Invalid",1]]) {
+            c.settings.ListTitleAlignment=value;
+            assert.equal(vm.runInContext(expression,c),result);
+        }
+    }
+    assert(source.includes("horizontalAlignment: root.titleAlignment"));
+    assert(source.includes("x: row.sidePadding + (row.leftAligned ? row.heartLane : 0)"));
+    assert(source.includes("width: Math.max(0, row.width - 2 * row.sidePadding - row.reservedHeartWidth)"));
+});
+test("List: colonne fisse Left/Right, cuore inline e gruppo centrato", () => {
+    const source=read("VerticalList/SoftwareListMenu.qml");
+    const reserved=source.match(/readonly property real reservedHeartWidth: ([^\n]+)/)[1];
+    const labelX=source.match(/x: row.sidePadding \+ \(row.leftAligned[^\n]+/)[0].slice(3);
+    const labelWidth=source.match(/width: Math.max\(0, row.width - 2 \* row.sidePadding - row.reservedHeartWidth\)/)[0].slice(7);
+    const heartX=source.match(/x: row.leftAligned \? row.sidePadding :[\s\S]*?row.width - row.sidePadding - width/)[0].slice(3);
+    for(const width of [180,240,600,1200]) for(const alignment of ["Left","Right","Center"]) {
+        for(const contentWidth of [15,100,1000]) for(const isFavorite of [false,true]) {
+            const row={width,sidePadding:15,heartSize:17,heartGap:5,heartLane:22,
+                leftAligned:alignment==="Left",centered:alignment==="Center",isFavorite};
+            const c=vm.createContext({...row,row,width:row.heartSize});
+            row.reservedHeartWidth=vm.runInContext(reserved,c);
+            const rowTitle={x:vm.runInContext(labelX,c),width:vm.runInContext(labelWidth,c),contentWidth};
+            c.rowTitle=rowTitle;
+            const x=vm.runInContext(heartX,c);
+            const painted=Math.min(rowTitle.width,contentWidth);
+            const start=alignment==="Left"?rowTitle.x:alignment==="Right"?rowTitle.x+rowTitle.width-painted:rowTitle.x+(rowTitle.width-painted)/2;
+            if(alignment==="Left") {
+                assert.equal(x,15);assert.equal(start,37);assert.equal(start-(x+17),5);
+            } else if(alignment==="Right") {
+                assert.equal(x,width-15-17);assert.equal(start+painted,x-5);
+            } else {
+                if(isFavorite) {
+                    assert.equal(x,start+painted+5);
+                    assert.ok(Math.abs((start+x+17)/2-width/2)<1e-8);
+                } else {
+                    assert.equal(row.reservedHeartWidth,0);
+                    assert.ok(Math.abs(start+painted/2-width/2)<1e-8);
+                }
+            }
+            assert.ok(start>=15);assert.ok(start+painted<=width-15);
+            if(isFavorite) assert.ok(x>=15&&x+17<=width-15);
+        }
+    }
+});
+test("Game Details: guida contestuale, galleria indipendente e nessuna scorciatoia preferiti", () => {
+    const source=read("GameDetails/GameView.qml");
+    const expression=source.match(/readonly property string acceptHelpLabel: ([\s\S]*?)\n\n/)[1];
+    const help={count:2,name:"Launch",get(){return {name:this.name};},
+        setProperty(i,k,v){assert.equal(i,1);assert.equal(k,"name");this.name=v;}};
+    const c=vm.createContext({root:{activeFocus:true},content:{activeFocus:true,currentIndex:0},
+        menu:{activeFocus:true,currentIndex:0},galleryOpen:false,gameviewHelpModel:help,
+        currentHelpbarModel:null,acceptHelpLabel:""});
+    vm.runInContext(extract("GameDetails/GameView.qml","refreshHelp"),c);
+    function check(section,action,label) {
+        c.content.currentIndex=section;c.menu.currentIndex=action;
+        c.acceptHelpLabel=vm.runInContext(expression,c);
+        assert.equal(c.acceptHelpLabel,label);
+        c.refreshHelp();assert.equal(help.name,label);assert.equal(c.currentHelpbarModel,help);
+    }
+    check(0,0,"Launch");check(0,1,"Toggle favorite");check(0,2,"Back");
+    check(1,0,"Select");check(2,0,"View details");check(3,0,"View details");
+    c.galleryOpen=true;c.currentHelpbarModel="gallery";c.acceptHelpLabel="Launch";c.refreshHelp();
+    assert.equal(c.currentHelpbarModel,"gallery");assert.equal(help.name,"View details");
+    c.galleryOpen=false;c.refreshHelp();assert.equal(help.name,"Launch");
+    c.root.activeFocus=false;c.currentHelpbarModel="platform";c.refreshHelp();
+    assert.equal(c.currentHelpbarModel,"platform");
+    c.root.activeFocus=true;c.content.activeFocus=false;
+    assert.equal(vm.runInContext(expression,c),"");
+    assert(!source.includes("api.keys.isFilters"));
+    assert(!source.includes('button: "filters"'));
+    assert(source.includes("game.favorite = !game.favorite"));
+    assert(source.includes("onAcceptHelpLabelChanged: refreshHelp()"));
+    assert(source.includes("refreshHelp();\n    }\n\n    onGameChanged:"));
+});
+test("Home: sosta del mouse sui bordi reali, navigazione e raccolte disabilitate", () => {
+    const rows=[false,true,false,true,true].map(enabled=>({enabled}));
+    const mainList={activeFocus:false,currentIndex:1,count:rows.length};
+    let entered=0,focused=[];
+    const c=vm.createContext({mainList,root:{},edgeScrollAllowed:true,restoreHomeSelection:false,
+        mainModel:{get:i=>rows[i]},
+        activateContent(){entered++;mainList.activeFocus=true;c.restoreHomeSelection=false;},
+        focusSelectedRow(){focused.push(mainList.currentIndex);return rows[mainList.currentIndex].enabled;}});
+    for(const n of ["moveEnabled","edgeScrollStep"])
+        vm.runInContext(extract("ShowcaseView/ShowcaseViewMenu.qml",n),c);
+    mainList.moveEnabled=direction=>{
+        c.currentIndex=mainList.currentIndex;c.count=mainList.count;
+        const moved=c.moveEnabled(direction);mainList.currentIndex=c.currentIndex;return moved;
+    };
+    assert.equal(c.edgeScrollStep(1),true);assert.equal(entered,1);assert.equal(mainList.currentIndex,1);
+    assert.equal(c.edgeScrollStep(1),true);assert.equal(mainList.currentIndex,3);
+    assert.equal(c.edgeScrollStep(1),true);assert.equal(mainList.currentIndex,4);
+    assert.equal(c.edgeScrollStep(1),false);
+    assert.equal(c.edgeScrollStep(-1),true);assert.equal(mainList.currentIndex,3);
+    assert.equal(c.edgeScrollStep(-1),true);assert.equal(mainList.currentIndex,1);
+    assert.equal(c.edgeScrollStep(-1),false);
+    assert.deepEqual(focused,[3,4,3,1]);
+    c.restoreHomeSelection=true;
+    assert.equal(c.edgeScrollStep(1),true);assert.equal(entered,2);
+    c.edgeScrollAllowed=false;
+    assert.equal(c.edgeScrollStep(1),false);assert.equal(c.edgeScrollStep(-1),false);
+
+    let top=200;
+    const z=vm.createContext({permitted:true,direction:0,speed:0,helpTop:900,
+        coordinateRoot:{height:1000},
+        owner:{edgeScrollViewport:{width:1000,height:800,mapToItem:()=>({x:0,y:top})}},
+        cancel(){z.direction=0;z.speed=0;},dwell:{start(){}}});
+    for(const n of ["zoneAt","updatePosition"])
+        vm.runInContext(extract("Global/EdgeAutoScroll.qml",n),z);
+    for(top of [90,150,240,320]) {
+        z.owner.edgeScrollViewport.height=1000-top;
+        assert.equal(z.updatePosition(600,top-1),false);
+        assert.equal(z.updatePosition(600,top),true);assert.equal(z.direction,-1);assert.equal(z.speed,1);
+        assert.equal(z.updatePosition(600,top+20),true);assert.equal(z.direction,-1);
+        assert.equal(z.updatePosition(600,(top+900)/2),false);
+        assert.equal(z.updatePosition(600,950),true);assert.equal(z.direction,1);assert.equal(z.speed,1);
+    }
 });
 console.log("Gruppi di test superati:",n);

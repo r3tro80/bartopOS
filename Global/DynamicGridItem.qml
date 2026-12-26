@@ -48,9 +48,12 @@ Item {
     property var titleViewport
     property bool selected
     property var gameData: modelData
+    property color favoriteColor: theme.accent
 
     // L'immagine scompare soltanto quando il player ha iniziato a riprodurre.
     property bool previewPlaying: false
+    property bool homeContext: false
+    readonly property bool hideLogoOnVideo: (homeContext ? settings.HomeHideLogo : settings.GridHideLogo) === "Yes"
     scale: selected ? 1 : inactiveArtworkScale
     Behavior on scale { NumberAnimation { duration: 100 } }
     z: selected ? 10 : 1
@@ -61,7 +64,7 @@ Item {
 
         anchors.fill: parent
         clip: true
-        opacity: selected && previewPlaying && settings.HideLogo === "Yes" ? 0 : 1
+        opacity: selected && previewPlaying && root.hideLogoOnVideo ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: 200 } }
 
         RoundedArtwork {
@@ -114,7 +117,7 @@ Item {
             antialiasing: true
             color: "transparent"
             border.width: vpx(1)
-            border.color: "white"
+            border.color: theme.text
             opacity: 0.1
         }
 
@@ -127,7 +130,7 @@ Item {
         anchors.fill: container
         anchors.margins: vpx(3)
         sourceComponent: border
-        asynchronous: true
+        asynchronous: false
     }
 
     Component {
@@ -172,14 +175,14 @@ Item {
 
         text: gameData ? gameData.title : ""
         anchors { fill: parent; margins: vpx(10) }
-        color: "white"
+        color: theme.text
         scale: selected ? 1.1 : 1
         Behavior on opacity { NumberAnimation { duration: 100 } }
         font.pixelSize: vpx(18)
         font.family: subtitleFont.name
         font.bold: true
         style: Text.Outline; styleColor: theme.main
-        visible: !(selected && previewPlaying && settings.HideLogo === "Yes") && (favelogo.status === Image.Null || favelogo.status === Image.Error)
+        visible: !(selected && previewPlaying && root.hideLogoOnVideo) && (favelogo.status === Image.Null || favelogo.status === Image.Error)
         anchors.centerIn: parent
         elide: Text.ElideRight
         wrapMode: Text.WordWrap
@@ -188,24 +191,15 @@ Item {
         verticalAlignment: Text.AlignVCenter
     }
 
-    Rectangle {
+    ThumbnailFavorite {
         id: favicon
-
+        favoriteColor: root.favoriteColor
+        gameData: root.gameData
+        artworkWidth: screenshot.width
+        artworkHeight: screenshot.height
         anchors {
-            right: parent.right; rightMargin: vpx(10);
-            top: parent.top; topMargin: vpx(10)
-        }
-        width: parent.width / 12
-        height: width
-        radius: width/2
-        color: theme.accent
-        visible: !!gameData && gameData.favorite
-        ThemedIcon {
-            tintColor: theme.accentText
-            iconSource: "../assets/images/favicon.svg"
-            asynchronous: true
-            anchors.fill: parent
-            anchors.margins: parent.width / 6
+            right: parent.right; rightMargin: vpx(3) + inset
+            top: parent.top; topMargin: vpx(3) + inset
         }
     }
 

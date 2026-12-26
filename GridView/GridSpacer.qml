@@ -14,27 +14,76 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-import QtQuick 2.0
+import QtQuick 2.7
 import "../utils.js" as Utils
-Image {
-    id: root
 
-    // Misura una copertina per ricavare le proporzioni della griglia
-    // Cerca una copertina tra i primi cinque giochi della collezione
-    property var fakesource: {
-        for (var i = 0; currentCollection && i < Math.min(5, currentCollection.games.count); i++)
-        {
-            var gamesource = currentCollection.games.get(i);
-            if (Utils.boxArt(gamesource) !== "")
-            {
-                return Utils.boxArt(gamesource);
+Item {
+    id: root
+    property var collection
+    property bool samplingEnabled: false
+    property var committedCollection: null
+    property real ratio: 1.5
+    property bool ready: false
+    property bool initialized: false
+    property bool building: false
+    property var probes: []
+
+    // Una nuova richiesta invalida la precedente prima di creare immagini.
+    // Nessuna misura transitoria viene pubblicata alla GridView.
+    function begin() {
+        ready = false;
+        committedCollection = null;
+        building = true;
+        var old = probes;
+        probes = [];
+        for (var i = 0; i < old.length; i++) old[i].destroy();
+        if (samplingEnabled) {
+            var sources = Utils.boxArtProbeSources(collection);
+            var pending = [];
+            for (var j = 0; j < sources.length; j++) {
+                var probe = probeComponent.createObject(root, { source: sources[j] });
+                if (probe) pending.push(probe);
             }
+            probes = pending;
         }
+        building = false;
+        finishIfReady();
     }
 
-    sourceSize { width: 50; height: 50 }
-    fillMode: Image.PreserveAspectFit
-    source: fakesource ? fakesource : ""
-    asynchronous: true
-    visible: false
+    // Tutti i campioni devono essere risolti o falliti. Il ratio è un
+    // risultato unico per piattaforma, non un binding alle dimensioni Image.
+    function finishIfReady() {
+        if (!initialized || building || ready || !samplingEnabled) return;
+        var ratios = [];
+        for (var i = 0; i < probes.length; i++) {
+            var probe = probes[i];
+            if (probe.status === Image.Loading || probe.status === Image.Null) return;
+            if (probe.status === Image.Ready) {
+                if (probe.paintedWidth <= 0 || probe.paintedHeight <= 0) return;
+                ratios.push(probe.paintedHeight / probe.paintedWidth);
+            }
+        }
+        ratio = Utils.boxArtCellRatio(ratios);
+        committedCollection = collection;
+        ready = true;
+    }
+
+    onCollectionChanged: if (initialized) begin()
+    onSamplingEnabledChanged: if (initialized) begin()
+    Component.onCompleted: { initialized = true; begin(); }
+
+    Component {
+        id: probeComponent
+        Image {
+            visible: false
+            width: 96
+            height: 96
+            sourceSize: Qt.size(96, 96)
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            onStatusChanged: root.finishIfReady()
+            onPaintedWidthChanged: root.finishIfReady()
+            onPaintedHeightChanged: root.finishIfReady()
+        }
+    }
 }

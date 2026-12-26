@@ -1,3 +1,126 @@
+# bartopOS 2.1 — audit finale
+
+Base verificata: 2.1 Beta 14 + Update 8. Confronto byte per byte effettuato tra il pacchetto Beta 14 sovrascritto dagli aggiornamenti e il sorgente candidato. Le sole modifiche di promozione a 2.1 sono il manifest, la documentazione e l'aspettativa di versione in tests/static.py. Nessuna modifica runtime QML/JS dopo il collaudo.
+
+- **Navigazione:** un solo EdgeAutoScroll, integrato in Home, Grid, List e Wheel. Zone relative alla viewport (15%), attesa 250 ms, clock a frame, periodo quadratico 600 ms fino alla cadenza rilevata dagli eventi verticali del controller (65 ms iniziali). Input reale, annullamento al cambio contesto e arresto ai limiti. In Home, adattatore su mainList, sotto la barra sistemi, riutilizzo di activateContent/moveEnabled/focusSelectedRow.
+- **List e guida:** opzione Full validata e pannello non istanziato; allineamento e cuore in base al layout, senza nuovi indici di selezione. Modelli Help aggiornati in base al focus effettivo, conservando i modelli delle gallerie/filtri. In Game Details rimossa solo la scorciatoia ridondante; resta il pulsante cuore. Home già aperta: nativeMenuHelp contiene Menu e Settings.
+- **Preferiti/palette:** badge condiviso proporzionale con tinta Focus in Home e Grid, cuori vicino al titolo in Accent. Ruoli tema condivisi senza eccezioni nuove per Porcelain.
+- **Media e Box Art:** ciclo media Wheel con contenitori separati, disponibilità delle risorse e proporzioni; scanline PNG v3 condivise, sfondo indipendente dai media; geometria Box Art determinata prima di popolare il modello.
+- **Preferenze:** validazione centralizzata, fallback legacy senza scritture automatiche, List Full/Title alignment e preferenze Wheel/Home inclusi nei domini. Conservare cartella bartopOS e dati Pegasus durante l'upgrade.
+- **Distribuzione:** pacchetto repository con documentazione, immagini README, test e licenza; pacchetto runtime con manifest, QML/JS, risorse effettive e licenza. Nessun metadata Git né file di cache.
+
+Verifica automatica conclusiva: 111 gruppi Node.js e controllo statico di 53 QML con zero errori rilevati. Il manutentore ha approvato il candidato dopo il collaudo sul suo bartop Windows. L'ambiente di preparazione non esegue Pegasus/Qt5: non costituisce una certificazione di compatibilità con altre configurazioni.
+
+---
+
+## Storico degli audit (archivio)
+
+# bartopOS 2.1 Beta 14 — audit
+
+Base: 2.1 Beta 13. EdgeAutoScroll.qml è un unico controller senza MouseArea né interazione nativa delle viste. Il router pointerBlocker lo aggiorna solo su movimento fisico e gli cede il puntamento delle carte nella zona attiva. Le viewport delle tre viste sono esposte tramite edgeScrollViewport; la zona inferiore include la guida ma il normale hit-test continua a escludere i contenuti coperti. Le zone sono il 15% dell'altezza utile e la velocità varia linearmente fra 25 e 100%. Dwell 250 ms, clock fisso 50 ms, periodo di avanzamento 150–600 ms: spostare il puntatore all'interno dello stesso bordo non riavvia l'attesa. Il timer esiste solo durante la sosta attiva. Gli adapter usano gli indici esistenti e non avanzano oltre gli estremi; Grid usa il metodo di allineamento precedente in modalità silenziosa e List sblocca la selezione solo quando avanza. Le barre Floating e la rotella manuale mantengono i propri handler, senza interferenza. Stati modali, cambio modello/contesto, input hardware, drag e uscita annullano il controller; il puntatore non scompare mentre è impegnato.
+
+FavoriteHeart e ThumbnailFavorite ricevono una tinta configurabile, Accent di default. Soltanto i due delegate di GridViewMenu scelgono focusBorder, anche se non selezionati; contrasto del badge calcolato sulla tinta reale. Nessuna eccezione per tema o modifica al campionamento geometrico Box Art, alle preferenze salvate o alle altre viste.
+
+103 gruppi test JavaScript e verifica statica di 53 QML passati. Non è stato eseguito Pegasus/Qt5: la scorrevolezza e il timing effettivi sul cabinato restano da verificare.
+
+---
+
+# bartopOS 2.1 Beta 13 — audit
+
+Base: 2.1 Beta 12. GridSpacer: la precedente proporzione risultava da una singola immagine caricata asincronamente, con modello GridView già popolato; un cambio formato o piattaforma poteva quindi modificare cellHeight mentre esistevano i delegate. Il nuovo campionamento usa fino a 9 URL distinti distribuiti sulla collezione e una mediana limitata a 0,65–1,65 (ripiego 1,5), attende Ready/Error e associa il risultato alla collezione corrente. La GridView si stacca durante il campionamento, nasconde il falso stato vuoto e ricollega il modello con geometria determinata. Nessun timer aggiunto per correggere posizioni. Le immagini mantengono PreserveAspectFit; non si tratta di una masonry grid. La corrispondenza tra difetto fotografato e causa candidata non può essere confermata senza runtime reale.
+
+Wheel: sezione superiore indipendente con media e titolo a quota 48% dell'altezza utile. Metadati e descrizione sotto, scorrimento solo quando eccedente e reset al cambio gioco. Nessuna modifica alla geometria/loghi, glow, sfondo o sequenza media. Rimossa opzione di selezione Wheel, sempre avvio diretto. Home: focusBorder del tema per titolo attivo; List: cuore Accent. ThumbnailFavorite riunisce il badge di Grid/Home e Box Art; contrasto per luminanza Accent, opacità disco 60%, diametro proporzionale al lato corto (14%, limiti scalati 20–44, con ulteriore limite per tile molto piccole). FavoriteHeart può essere solo visivo, senza intercettare il mouse.
+
+Validazione impostazioni centralizzata, domini dei menu e fallback espliciti, legacy mantenuti senza scrittura automatica. Test: 100 gruppi JavaScript e controllo statico di 52 componenti QML (zero errori rilevati). Rendering, prestazioni e comportamento reale Pegasus/Qt5 non verificati in questo ambiente.
+
+---
+
+# bartopOS 2.1 Beta 12 — audit
+
+Base: 2.1 Beta 11. Home: focusSelectedRow risolve la riga dall'ObjectModel anche prima che currentItem sia disponibile; focusCurrentGame sceglie un indice valido e trasferisce il focus al ListView orizzontale. In Home l'indice non viene più azzerato perdendo il focus, e i delegate confrontano l'indice con currentIndex; il Loader dell'outline leggero è sincrono, non quello dei media. Il titolo attivo viene elevato sopra il piano interno di fade, senza duplicarlo o togliere il gradiente alle carte inattive. Il comportamento non-Home della gestione degli indici rimane precedente. Nessun timer aggiuntivo; quello esistente riguarda l'allineamento geometrico.
+
+WheelBackground: rimosso il caricamento/compositing PNG delle scanline dal Canvas; il Canvas conserva la proprietà della risorsa artwork e la maschera su entrambi gli assi. WheelBackdrop ora si estende alla viewport completa come il background Game Details; non termina al margine sopra Help. La sovrapposizione indipendente e i raccordi (BackgroundTopFade e HelpFade) precedono la UI. La rimozione del clipping al bordo interno è una correzione strutturale del candidato responsabile della righina, non una conferma visiva della sua causa. ScanlineOverlay.qml con un solo riferimento asset condiviso e rendering Image.Stretch al 20%; condizioni preesistenti di List/Game Details preservate, Wheel solo con artwork disponibile. La texture Wheel non è più sfumata dalla maschera dello screenshot, come in Game Details.
+
+Palette: Porcelain focus corallo; mediaBorder segue focusColor; favorevoli Accent, non preferiti text al 40% senza eccezione light; contorni ordinari e fallback title usano token tema. Test automatici: 95 gruppi JavaScript e verifica statica 50 QML; runtime Pegasus/Qt5 non disponibile per conferma visuale.
+
+---
+
+# bartopOS 2.1 Beta 11 — audit
+
+Base: 2.1 Beta 10 locale. WheelBackground.qml usa il PNG esistente scanlines_v3.png con caricamento asincrono posseduto dal Canvas, allineamento al viewport, composizione separata dell'immagine (15%) e delle scanline (20%) prima della maschera comune sui quattro lati. Nessuna generazione procedurale, eccezione specifica per temi, modifica alle altre viste o correzione cosmetica della righina. WheelViewMenu.qml: tinta condivisa theme.focusBorder vincolata dinamicamente per il contorno alfa e l'ovale, Canvas attivo soltanto quando necessario, animazione precedente preservata. theme.qml: solo valore focusColors di Porcelain; utils.js: nuova scala di opacità, invariati arco e fade. Eliminato l'asset ovale bianco non più utilizzato. 93 gruppi JavaScript e verifica statica di 49 QML superati; rendering effettivo Pegasus/Qt5 non verificato.
+
+---
+
+# bartopOS 2.1 Beta 10 — audit
+
+Base: 2.1 Beta 09 locale e variante Logo glow collaudata visivamente dal manutentore. WheelBackground.qml: sostituita l'assunzione che Image.Ready di un QML Image invisibile implichi la disponibilità per Canvas.drawImage. Il Canvas usa loadImage/unloadImage, imageLoaded e isImageLoaded dell'URL corrente, con Image usato solo per geometria intrinseca. Nessun timer, retry o nuovo player. Il sintomo riportato (prima visita senza sfondo, seconda con sfondo) è coerente con una mancata sincronizzazione di caricamento/cache; la conferma sul backend Pegasus non è disponibile. Scanline composte prima della maschera alfa. WheelViewMenu.qml, utils.js: arco ellittico indipendente, opacità riferita anche alla selezione effettiva, glow selezionabile solo sul logo con focus. FavoriteTitle/FavoriteHeart: eliminato TextMetrics, larghezza completa, cuore accent o 40% vuoto.
+
+SettingsScreen.qml: sincronizzazione per nome delle righe condizionali, evitando ricostruzioni indiscriminate; ordine Home/Grid/Wheel approvato. theme.qml: nuove preferenze per vista con fallback a chiavi legacy; tolti resolver runtime globali obsoleti. ItemHighlight/DynamicGridItem/HorizontalCollection/ShowcaseView: sorgente esplicita Home vs Grid per video/audio/logo; Game Details correlate usano Grid. WheelMediaSequence: video indipendente dalle miniature; Loader disattivo rilascia decoder e timer. 91 gruppi JavaScript e controllo statico di 49 QML; runtime Pegasus da verificare.
+
+---
+
+# bartopOS 2.1 Beta 09 — audit
+
+Base: 2.1 Beta 08 locale. WheelView/WheelViewMenu.qml: ListView virtualizzata con passo logico uniforme e posizioni visive calcolate dalla posizione animata, senza duplicare il modello. Logo centrale e arco speculare, hit-test geometrico sui loghi; sovrapposizioni ordinate per distanza. utils.js: scala, arco e opacità. SVG alone monotono. WheelView/WheelBackground.qml: Canvas composizione alfa, una sola immagine asincrona, niente shader, opacità centrale 15%. Global/FavoriteTitle.qml e FavoriteHeart.qml condivisi da Wheel, List e GameInfo; GameView conserva i pulsanti esistenti. Tinta del cuore = theme.focusBorder, non theme.accent. Nei layout solo logo il cuore affianca il logo. Nessun cambiamento a Grid, Home, player, chiavi preferenze o scroll via posizione mouse. 87 gruppi JavaScript e verifica statica di 49 QML; runtime Pegasus/Qt5 non disponibile.
+
+---
+
+# bartopOS 2.1 Beta 08 — audit
+
+Base: 2.1 Beta 07 locale. Modifiche in WheelView/WheelViewMenu.qml (alone e arco), utils.js (offset speculare), assets/images/wheel_focus_glow.svg (sfumatura senza shader), WheelView/WheelMediaSequence.qml (dissolvenza senza rettangolo opaco), Global/PreviewPlayer.qml (calcolo fit dalle proporzioni sorgente, opt-in solo Wheel). Un solo decoder; nessun cambio al player delle altre viste, al routing dei tasti/filtri o alle preferenze. 85 gruppi JavaScript e controllo statico di 46 QML; runtime Pegasus da verificare.
+
+---
+
+# bartopOS 2.1 Beta 07 — audit
+
+Base: 2.1 Beta 06 locale. Modifiche funzionali in WheelView/WheelViewMenu.qml (layout e scala), nuovo WheelView/WheelMediaSequence.qml (timer, slideshow e cornici), utils.js (ordine media e ricerca limitata dei successivi), Global/PreviewPlayer.qml (segnale di fine riproduzione non-loop). Il decoder resta unico, senza nuovi player per screenshot; il ciclo nativo delle altre viste resta invariato. Dissolvenza sequenziale attraverso lo sfondo, non crossfade sovrapposto, per evitare residui di media con proporzioni diverse. Timer annullati al cambio gioco o alla perdita del focus, inclusa applicazione non attiva. 83 gruppi JavaScript e controllo statico di 46 QML superati; non eseguito il runtime Pegasus.
+
+---
+
+# bartopOS 2.1 Beta 06 — audit
+
+Base: 2.1 Beta 05 approvata. Nuova vista WheelView/WheelViewMenu.qml, lifecycle e routing in theme.qml, impostazioni condizionali indipendenti in Settings/SettingsScreen.qml, helper risorse/metadati in utils.js. PreviewPlayer aggiunge la proprietà posterFillMode, con default identico a Grid/List; nessun nuovo decoder per delegate. Rimossa la condizione diventata obsoleta dell'anteprima Home fissa nel gradiente globale.
+
+Validazione: 80 gruppi di test JavaScript e verifica statica di 45 QML; nessun errore. Restano da collaudare compatibilità runtime, grafica, scorrimento e video sul bartop Windows. Non è stato eseguito Pegasus nell'ambiente.
+
+---
+
+# bartopOS 2.1 Beta 05 — audit
+
+Base: 2.1 Beta 04 locale. Modifiche funzionali in Settings/SettingsScreen.qml, Settings/HomeCollectionPreview.qml e isolamento modale nel router puntatore theme.qml. Nessuna modifica alle preferenze o ai modelli reali della Home; il pulsante Preview non scrive nella memoria. Componenti dimostrativi caricati solo quando la finestra è aperta. 76 gruppi JavaScript e verifica statica di 44 QML superati; runtime Pegasus da collaudare.
+
+---
+
+# bartopOS 2.1 Beta 04 — audit
+
+Base: 2.1 Beta 03 locale. Modifiche funzionali limitate al layout di Settings/SettingsScreen.qml e Settings/HomeCollectionPreview.qml. Riservato lo stesso margine sopra la preview nel calcolo di altezza della lista; altezza delle thumbnail vincolata allo spazio residuo. Preferenze e navigazione invariate. 74 gruppi JavaScript e controllo statico di 44 QML superati; runtime Pegasus da collaudare.
+
+---
+
+# bartopOS 2.1 Beta 03 — audit
+
+Base: 2.1 Beta 02 locale. Modifica funzionale limitata a Settings/SettingsScreen.qml: esteso il predicato di visibilità delle sagome thumbnail alla Grid. Nessuna modifica alle preferenze, modelli o navigazione. 74 gruppi JavaScript e verifica statica di 44 QML superati; runtime Pegasus da collaudare.
+
+---
+
+# bartopOS 2.1 Beta 02 — audit
+
+Base: 2.1 Beta 01 locale. Modifiche funzionali limitate a Settings/SettingsScreen.qml e Settings/HomeCollectionPreview.qml. Nessuna modifica alle chiavi di configurazione o alla Home effettiva. Aggiornati versione, documentazione e test.
+
+74 gruppi JavaScript superati, controllo statico di 44 QML senza errori. Il runtime Pegasus non è stato eseguito: collaudare navigazione e resa sul bartop.
+
+---
+
+# bartopOS 2.1 Beta 01 — audit
+
+Base: copia locale della release 2.0. Il clone GitHub non è disponibile nell'ambiente per errore di certificato; la pagina pubblica mostra la 2.0 ma non consente di verificare l'hash del commit.
+
+Modifiche funzionali: theme.qml, Settings/SettingsScreen.qml, Settings/HomeCollectionPreview.qml, ShowcaseView/ShowcaseViewMenu.qml, Lists/HomeCollectionModel.qml, Global/HorizontalCollection.qml, Global/HelpFade.qml. La Grid continua a usare il proprio BoxArtGridItem, riutilizzato senza modificarne l'implementazione.
+
+Validazione: test JavaScript e verifica statica superati; non è stata eseguita una sessione reale Pegasus/QtQuick. Non dichiarare verificati focus fisico, rendering o compatibilità runtime prima del test del manutentore.
+
+---
+
 # bartopOS 2.0 — nota finale
 
 Base finale: Beta 21 Fix 8 con la patch loghi Fix 9, confermata dal manutentore su Windows. La release non introduce ulteriori cambiamenti funzionali. I cinque loghi corretti sono inclusi nella distribuzione completa, con variante scura e tinta dinamica per tutti i sistemi. I test statici e JavaScript sono rieseguiti sulla versione finale.

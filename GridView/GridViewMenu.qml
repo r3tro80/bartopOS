@@ -21,8 +21,30 @@ import "../utils.js" as Utils
 
 FocusScope {
     id: root
+    readonly property string acceptHelpLabel: settings.GridGameAction === "Launch game" ? "Launch" : "View details"
+    onAcceptHelpLabelChanged: if (gamegrid && gamegrid.activeFocus) refreshGridHelp()
+
+    function refreshGridHelp() {
+        if (!gridviewHelpModel || !titlegridviewHelpModel ||
+                gridviewHelpModel.count < 4 || titlegridviewHelpModel.count < 4) return;
+        if (gridviewHelpModel.get(3).name !== acceptHelpLabel)
+            gridviewHelpModel.setProperty(3, "name", acceptHelpLabel);
+        if (titlegridviewHelpModel.get(3).name !== acceptHelpLabel)
+            titlegridviewHelpModel.setProperty(3, "name", acceptHelpLabel);
+        currentHelpbarModel = sortByIndex === 0 ? titlegridviewHelpModel : gridviewHelpModel;
+    }
     readonly property bool letterPickerOpen: collectionControls.letterOpen
     readonly property bool pointerTransition: navigationOverlay.visible
+    readonly property alias edgeScrollViewport: gamegrid
+    readonly property bool edgeScrollAllowed: gridLayoutReady && gamegrid.count > 0 &&
+        !letterPickerOpen && !pointerTransition && !restoreGridSelection
+
+    // Lo scroll al bordo usa lo stesso indice e allineamento della navigazione.
+    function edgeScrollStep(direction) {
+        if (!edgeScrollAllowed) return false;
+        gamegrid.forceActiveFocus();
+        return moveGridVertically(direction, true, true);
+    }
 
     function pointGame(index) {
         if (index < 0 || index >= gamegrid.count) return;
@@ -95,7 +117,7 @@ FocusScope {
 
     // La selezione non deve precedere lo scorrimento quando si esce dalla
     // zona utile. Durante la ripetizione elimina l'attesa dell'animazione.
-    function moveGridVertically(direction, repeated) {
+    function moveGridVertically(direction, repeated, silent) {
         var index = gamegrid.currentIndex;
         if (index < 0 || !gamegrid.count) return false;
         var columns = numColumns;
@@ -128,7 +150,7 @@ FocusScope {
             root.alignCurrentGame();
         }
         gamegrid.immediateVerticalMove = false;
-        sfxNav.play();
+        if (!silent) sfxNav.play();
         debugLog("grid vertical " + index + " -> " + target + " immediate=" + immediate);
         return true;
     }
@@ -200,11 +222,19 @@ FocusScope {
         restoreTimer.stop();
         alignTimer.stop();
         restoreGridSelection = false;
+        if (!root.gridLayoutReady) {
+            gamegrid.awaitingBoxModel = true;
+            return;
+        }
         gamegrid.currentIndex = gamegrid.count ? 0 : -1;
         if (gamegrid.currentIndex >= 0) gamegrid.positionViewAtIndex(0, GridView.Beginning);
     }
 
     function activateContent() {
+        if (!root.gridLayoutReady) {
+            gamegrid.forceActiveFocus();
+            return;
+        }
         if (gamegrid.count) {
             if (gamegrid.currentIndex < 0) gamegrid.currentIndex = 0;
             gamegrid.forceActiveFocus();
@@ -221,10 +251,16 @@ FocusScope {
     property int numColumns: Math.max(3, Math.min(8, Number(settings.GridColumns) || 3))
     property int titleMargin: settings.HideGridTitles !== "Yes" ? vpx(30) : 0
 
+    // Il modello Box Art viene staccato mentre si risolve la geometria.
+    // Il risultato deve appartenere alla collezione corrente.
+    readonly property bool gridLayoutReady: !showBoxes ||
+        (!!fakebox && fakebox.ready && fakebox.committedCollection === currentCollection)
+    onGridLayoutReadyChanged: if (!gridLayoutReady && gamegrid) gamegrid.awaitingBoxModel = true
+
     GridSpacer {
         id: fakebox
-
-        width: vpx(100); height: vpx(100)
+        collection: currentCollection
+        samplingEnabled: root.showBoxes
     }
 
     LetterOverlay { id: navigationOverlay }
@@ -274,7 +310,8 @@ FocusScope {
             property bool immediateVerticalMove: false
 
             // Calcolo delle proporzioni delle copertine
-            property real cellHeightRatio: fakebox.paintedWidth > 0 && fakebox.paintedHeight > 0 ? Math.max(0.65, Math.min(1.65, fakebox.paintedHeight / fakebox.paintedWidth)) : 1.5
+            property real cellHeightRatio: fakebox.ratio
+            property bool awaitingBoxModel: root.showBoxes
             property real savedCellHeight: {
                 if (settings.GridThumbnail == "Tall") {
                     return cellWidth / settings.TallRatio;
@@ -312,14 +349,19 @@ FocusScope {
             displayMarginBeginning: cellHeight
             displayMarginEnd: cellHeight
 
-            onActiveFocusChanged: if (activeFocus)
-                currentHelpbarModel = sortByIndex === 0 ? titlegridviewHelpModel : gridviewHelpModel
+            onActiveFocusChanged: if (activeFocus) root.refreshGridHelp()
             onCurrentIndexChanged: {
                 if (alignTimer.running && alignTimer.index !== currentIndex) alignTimer.stop();
                 if (currentIndex >= 0 && activeFocus && !restoreGridSelection) storedCollectionGameIndex = currentIndex;
                 debugLog("grid index=" + currentIndex + " count=" + count);
             }
             onCountChanged: {
+                // Il modello vuoto durante il campionamento non è una lista vuota.
+                if (!root.gridLayoutReady) {
+                    currentIndex = -1;
+                    awaitingBoxModel = true;
+                    return;
+                }
                 if (!count) {
                     currentIndex = -1;
                     // Anche rimuovendo l'ultimo preferito, il focus torna al filtro.
@@ -327,16 +369,23 @@ FocusScope {
                         collectionControls.focusFilters();
                     return;
                 }
+                if (awaitingBoxModel) {
+                    awaitingBoxModel = false;
+                    currentIndex = Math.max(0, Math.min(storedCollectionGameIndex, count - 1));
+                    forceLayout();
+                    positionViewAtIndex(currentIndex, GridView.Contain);
+                }
                 if (restoreGridSelection) restoreTimer.restart();
                 if (currentIndex < 0) currentIndex = 0;
             }
-            model: list.games
+            model: root.gridLayoutReady ? list.games : null
             delegate: (showBoxes) ? boxartdelegate : dynamicDelegate
 
             Component {
                 id: boxartdelegate
 
                 BoxArtGridItem {
+                    favoriteColor: theme.focusBorder
                     selected: GridView.isCurrentItem && gamegrid.activeFocus
                     titleViewport: gamegrid
                     showInactiveTitle: settings.HideGridTitles !== "Yes"
@@ -375,6 +424,7 @@ FocusScope {
                 id: dynamicDelegate
 
                 DynamicGridItem {
+                    favoriteColor: theme.focusBorder
                     id: dynamicdelegatecontainer
 
                     selected: GridView.isCurrentItem && gamegrid.activeFocus
@@ -426,11 +476,11 @@ FocusScope {
             }
 
             // Navigazione esplicita con effetto sonoro
-            Keys.onUpPressed: { noteKeyboardInput();
+            Keys.onUpPressed: { noteVerticalNavigation(-1, event.isAutoRepeat);
                 event.accepted = true;
                 root.moveGridVertically(-1, event.isAutoRepeat);
             }
-            Keys.onDownPressed: { noteKeyboardInput();
+            Keys.onDownPressed: { noteVerticalNavigation(1, event.isAutoRepeat);
                 event.accepted = true;
                 root.moveGridVertically(1, event.isAutoRepeat);
             }
@@ -446,7 +496,7 @@ FocusScope {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.bottomMargin: helpMargin
-        visible: gamegrid.count === 0
+        visible: root.gridLayoutReady && gamegrid.count === 0
         favoritesOnly: showFavs
         sourceCount: list.sourceCount
         z: 3
@@ -522,13 +572,8 @@ FocusScope {
             sfxToggle.play();
             gamegrid.currentIndex = gamegrid.count ? 0 : -1;
             cycleSort();
-        // Non modificare la struttura di ListModel: può causare crash in DelegateModel
-        // Mantiene statici i modelli e cambia solo il riferimento
-            if (sortByIndex == 0) {
-                currentHelpbarModel = titlegridviewHelpModel;
-            } else {
-                currentHelpbarModel = gridviewHelpModel;
-            }
+            // Mantiene la struttura dei modelli, aggiorna soltanto il testo.
+            root.refreshGridHelp();
             if (sortByIndex == 3) {
                 orderBy = Qt.DescendingOrder;
             } else {
@@ -633,7 +678,7 @@ FocusScope {
 
     onActiveFocusChanged: {
         if (activeFocus) {
-            if (sortByIndex == 0) { currentHelpbarModel = titlegridviewHelpModel; } else { currentHelpbarModel = gridviewHelpModel; }
+            refreshGridHelp();
             if (gamegrid.count) gamegrid.focus = true;
         }
     }

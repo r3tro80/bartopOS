@@ -12,7 +12,10 @@ Item {
     property bool requested: false
     property bool muted: true
     property int fillMode: VideoOutput.PreserveAspectCrop
+    // La Wheel conserva le proporzioni del poster come quelle del video.
+    property int posterFillMode: Image.PreserveAspectCrop
     property bool loop: true
+    signal playbackFinished()
     property bool ready: false
     property bool failed: false
     property bool initialized: false
@@ -24,13 +27,15 @@ Item {
                                     Qt.application.state === Qt.ApplicationActive
 
     property bool trackBounds: false
+    // Solo Wheel: evita il contentRect provvisorio grande quanto il viewport.
+    property bool fitBoundsFromSource: false
     readonly property rect paintedRect: trackBounds ? videoBounds() : Qt.rect(0, 0, 0, 0)
 
     function videoBounds() {
         var item = playerLoader.item;
         if (!item || !ready) return Qt.rect(0, 0, 0, 0);
         var bounds = item.output.contentRect;
-        if (bounds && bounds.width > 0 && bounds.height > 0) return bounds;
+        if (!fitBoundsFromSource && bounds && bounds.width > 0 && bounds.height > 0) return bounds;
         var resolution = item.output.sourceRect;
         if (!resolution || !resolution.width || !resolution.height)
             return Qt.rect(0, 0, 0, 0);
@@ -124,6 +129,8 @@ Item {
         logState("end of media");
         lastProgress = -1;
         nextLogPosition = 1000;
+        // Fine non-loop: chi ascolta può passare al media successivo.
+        if (!loop) playbackFinished();
     }
 
     // Traccia video + formato sorgente + avanzamento sono indizi di
@@ -168,7 +175,7 @@ Item {
     Image {
         anchors.fill: parent
         source: playerLoader.active ? preview.posterSource : ""
-        fillMode: Image.PreserveAspectCrop
+        fillMode: preview.posterFillMode
         asynchronous: true
         sourceSize: Qt.size(Math.max(1, width), Math.max(1, height))
     }

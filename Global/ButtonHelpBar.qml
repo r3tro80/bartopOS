@@ -33,11 +33,8 @@ Item {
                 asynchronous: true
             }
             Text {
-                // Home e Grid usano preferenze indipendenti; modelli statici.
-                text: name === "Select game" ?
-                      (settings.HomeGameAction === "Launch game" ? "Launch game" : "View details") :
-                      (name === "View details" && settings.GridGameAction === "Launch game" ?
-                       "Launch game" : name)
+                // La vista titolare del focus fornisce già l'azione corretta.
+                text: name
                 font.family: subtitleFont.name
                 font.pixelSize: vpx(16)
                 color: theme.text

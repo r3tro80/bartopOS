@@ -1,3 +1,164 @@
+# bartopOS 2.1 — 26 dicembre 2026
+
+Release stabile basata su 2.1 Beta 14 + Update 8, approvata dal manutentore. Questa voce descrive il comportamento finale e prevale sulle precedenti note delle beta.
+
+## Novità rispetto alla 2.0
+
+- **Wheel:** terza visualizzazione delle piattaforme; fino a 13 loghi, arco speculare, riduzione progressiva di scala/opacità, centro al 100%, vicini al 40%. Posizione e dimensione configurabili, Oval glow e Logo glow nel colore Focus, avvio diretto del gioco, filtri e salto alfabetico condivisi.
+- **Media Wheel:** screenshot iniziale, video dopo una breve attesa, screenshot successivi in dissolvenza; cornici sulle proporzioni effettive, ripiego logo. Titolo e metadati a quota fissa, descrizione scorrevole, opzioni indipendenti per media, descrizione e audio. Sfondo screenshot/fanart sfumato sui quattro lati e scanline condivise.
+- **Home:** cinque raccolte attivabili direttamente, conteggio 1–50 e formato per slot, Box Art e preview modale delle raccolte attive. Focus iniziale sul gioco corretto, titolo della raccolta selezionata in Focus al 100% anche sul bordo superiore.
+- **Settings:** opzioni video thumbnail indipendenti per Home e Grid, icone formato coerenti, ordine delle opzioni aggiornato. Wheel sempre ad avvio diretto e audio media indipendente.
+- **List:** larghezza Full oltre alle precedenti 20/30/40/50%; il pannello laterale e le relative opzioni scompaiono in Full. Title alignment Left (default), Center, Right; cuore dei preferiti in colonna sinistra/destra o subito dopo il titolo centrato. In Full la conferma avvia direttamente; in split trasferisce il focus al pulsante Play game.
+- **Navigazione mouse:** Edge Auto-Scroll unificato per Home, Grid, List e Wheel; zone superiore e inferiore del 15% della viewport utile, attesa 250 ms, velocità progressiva fino alla cadenza misurata del controller. La Home usa l'altezza reale della barra sistemi e salta le raccolte vuote/disabilitate. Arresto ai limiti senza cambio involontario del focus.
+- **Preferiti e palette:** indicatori proporzionali sulle thumbnail di Home e Grid in Focus; cuore del titolo in Accent in List, Wheel e Game Details, contorno attenuato quando previsto. Porcelain Focus corallo #E64545, cornici media e glow coerenti con il tema.
+- **Help Buttons:** Launch uniformato nelle viste, Select soltanto dove la conferma seleziona invece di avviare. In List e Game Details la guida segue Play game, preferiti, Back e media; Game Details non presenta la scorciatoia duplicata dei preferiti. Wheel conserva la propria scorciatoia. Casina Home già attiva: solo Menu e Settings.
+- **Grid Box Art:** geometria stabile per piattaforma calcolata prima dell'aggancio del modello, proporzioni individuali preservate, corretto il difetto di spaziatura/sovrapposizione al cambio formato e sistema.
+- **Compatibilità preferenze:** conservazione delle chiavi e dei valori validi, fallback espliciti, migrazione di slot None/global video e conteggio raccolte precedente; valori deprecati o non validi non raggiungono i selettori.
+
+## Verifica e distribuzione
+
+- 111 gruppi JavaScript superati; 53 componenti QML verificati staticamente, zero errori rilevati.
+- Candidato finale approvato dopo le prove del manutentore sul bartop Windows. Altri backend e piattaforme non verificati.
+- Rispetto al candidato testato, nessuna modifica QML/JS runtime: solo versione manifest, documentazione e verifica versione.
+- Pacchetto repository completo e pacchetto installabile separato (runtime, asset e licenza GPL).
+
+---
+
+## Storico delle beta (archivio)
+
+# bartopOS 2.1 Beta 14 — 26 dicembre 2026
+
+- Edge Auto-Scroll condiviso per Grid, List e Wheel: il puntatore fermo nel 15% superiore/inferiore dell'area dei giochi fa avanzare la selezione dopo 250 ms, con velocità progressiva 25–100%. La zona inferiore si estende fino al bordo dello schermo, anche in corrispondenza della guida. Nessuna grafica aggiunta.
+- Grid avanza per righe, List e Wheel per singoli giochi; focus e allineamento usano la navigazione esistente. Nessun suono ripetuto dalla funzione automatica. Interruzione immediata uscendo dalla zona, con tastiera, controller, pressione/rotella del mouse, trascinamento, cambio vista/sistema/filtro, overlay, perdita del focus applicativo o limite elenco. Il cursore resta visibile durante lo scroll.
+- Solo Grid, inclusa Box Art: cuore dei preferiti nel colore Focus del tema, con contrasto del disco calcolato sulla nuova tinta. Home, List, Wheel e Game Details mantengono Accent. Dimensione, trasparenza del disco e geometria Box Art invariate.
+
+---
+
+# bartopOS 2.1 Beta 13 — 26 dicembre 2026
+
+- Grid Box Art: eliminata la dipendenza da una singola immagine asincrona. Fino a nove artwork rappresentativi della piattaforma determinano una proporzione mediana unica dopo il caricamento; il modello viene collegato solo quando la nuova geometria è disponibile. Ogni copertina mantiene le sue proporzioni. Wide, Tall e Square conservano i calcoli precedenti.
+- Wheel: media centrati nello spazio superiore; titolo ancorato al 48% dell'area utile, con cuore, metadati e descrizione sotto. La descrizione eccedente scorre dopo tre secondi, si ferma tre secondi al termine e riparte. Titolo invariato anche senza media o descrizione. Selezione Wheel sempre con avvio diretto; rimossa l'opzione On game select dalla Wheel.
+- Home: titolo della raccolta attiva in Focus anziché Accent, sempre al 100% di opacità. List: cuore nei risultati in Accent.
+- Home e Grid: indicatore preferiti condiviso, cuore Accent su disco semitrasparente a contrasto generico, dimensione legata al lato corto della thumbnail effettiva, anche in Box Art.
+- Preferenze: validazione di tutte le 64 chiavi attive, migrazioni legacy conservate, valori non validi riportati al default (o normalizzati per i limiti numerici già previsti). Nessuna scrittura durante la lettura; vecchia azione Wheel ignorata.
+
+---
+
+# bartopOS 2.1 Beta 12 — 26 dicembre 2026
+
+- Home: trasferimento esplicito del focus alla lista orizzontale del gioco della raccolta corrente, indipendente dalla creazione visiva del delegate. Indice valido anche fuori focus; salta slot vuoti/disabilitati e conserva selezione valida. Outline leggero creato sincronicamente nelle thumbnail.
+- Home: titolo della raccolta attiva sopra il piano di sfumatura, Accent e opacità 100%; contenuto selezionato e sfumatura dei vicini invariati.
+- Scanline: nuovo componente condiviso ScanlineOverlay.qml, QML Image Stretch al 20% con PNG v3, per Game Details, List e Wheel. Eliminata la composizione Canvas della texture.
+- Wheel: artwork al 15% con sfumatura su quattro lati, su tutta la vista anziché all'interno del contenitore ritagliato prima della barra Help. Raccordi alle barre come nelle altre viste, separati dai loghi e media. La righina riportata è da ricontrollare sul cabinato; rimosso il limite interno del background.
+- Porcelain: rosso corallo intenso #E64545 nel focus; Accent invariato. Media border = focusColor per ogni tema. Cuore vuoto e titoli sostitutivi da theme.text; bordo ordinario thumbnail e anteprima Box Art da palette, con opacità precedenti.
+- Sequenza media, opacità Wheel, impostazioni e navigazione automatica mouse invariati (quest'ultima ancora rinviata).
+
+---
+
+# bartopOS 2.1 Beta 11 — 26 dicembre 2026
+
+- Wheel: scanline da scanlines_v3.png, al 20% indipendente dal 15% dello sfondo, allineate al viewport come in Game Details e sfumate con la maschera ai quattro lati. Eliminata la generazione procedurale.
+- Wheel: opacità prospettiche 100/40/25/15/9/5/2%; dissolvenza ai bordi e geometria precedenti invariate.
+- Oval glow e Logo glow seguono theme.focusBorder in tutti i temi, anche nel ripiego software. Rimosso SVG bianco obsoleto; gradiente ovale monotono dinamico.
+- Porcelain: focus rosso rubino #B91C48; Accent e cornici media invariati. Per provare altri colori modificare Porcelain nella mappa focusColors di theme.qml e riavviare Pegasus.
+- Nessun intervento mirato sulla righina sopra Help Buttons: ricontrollarla dopo l'aggiornamento. Scroll automatico per posizione mouse ancora rinviato.
+
+---
+
+# bartopOS 2.1 Beta 10 — 26 dicembre 2026
+
+- Wheel: Highlight type con Oval glow esistente e Logo glow sulla sagoma alfa, più ampio (raggio 18 px, 37 campioni, spread 0,45), ripiego ovale in software e senza logo. Margine orizzontale supplementare per non tagliare il glow.
+- Arco ellittico simmetrico indipendente dalla scala; opacità del gioco selezionato 100%, adiacenti 60%, quindi 38/25/15/8/4%, combinata con dissolvenza sul bordo effettivo.
+- Titolo condiviso: layout su tutta la larghezza utile, cuore posizionato dopo la larghezza effettivamente dipinta, senza misure TextMetrics preventive. Cuore pieno in Accent, contorno vuoto al 40%.
+- Background Wheel riscritto: Canvas possiede caricamento, cache e rilascio del proprio URL, ridisegna solamente quando l'immagine corrente e le sue proporzioni sono disponibili; niente timer o ricaricamenti forzati. Sfumatura sui quattro lati e centro al 15%; scanline opzionali soltanto sullo sfondo.
+- Wheel: titolo e metadati sempre in alto; Show description indipendente; Show media carica/rilascia l'intera sequenza. Video sempre inclusi quando disponibili; audio Wheel indipendente e opzione visibile solo con Show media attivo.
+- Settings: rimosse da General le impostazioni video delle miniature e Hide titles in Home. Home: On game select, Collections/Preview e opzioni slot, opzioni video Home, Hide titles. Grid: On game select, thumbnail, colonne, opzioni video Grid, Hide titles. List, Game Details, Advanced invariati. Wheel nell'ordine concordato, scanline condizionali allo sfondo.
+- Home e Grid hanno chiavi video indipendenti, inizialmente ereditate dai valori legacy; audio Wheel eredita il valore precedente. Le raccolte correlate in Game Details ereditano le preferenze miniature Grid. Nessun cambiamento a preferenze video di sfondo Game Details, timer sequenza Wheel o navigazione automatica mouse, ancora rinviata.
+
+---
+
+# bartopOS 2.1 Beta 09 — 26 dicembre 2026
+
+- Wheel: alone ovale con centro bianco all'85% e gradiente monotono verso zero, senza anello. Pulsazione e feedback di focus invariati.
+- Wheel: fino a 13 loghi, scala esponenziale 0,8 per posizione, distanze verticali progressivamente compresse e sovrapposizione ai bordi. Arco speculare, opacità prospettica e dissolvenza legata all'effettivo bordo superiore/inferiore. Mouse hit-test segue i loghi dipinti; navigazione e modello ListView invariati.
+- Cuore accanto al titolo in Wheel, List e Game Details, anche nelle modalità sintetiche (accanto al logo se manca il titolo). Cuore pieno in theme.focusBorder, vuoto bianco, cliccabile e sincronizzato. Rimossi i cuori dai singoli loghi Wheel; mantenuti pulsanti Play/preferiti e indicatori esistenti della List. Grid invariata.
+- Sfondo Wheel Screenshot/Fanart: trasparenza progressiva ai quattro lati e angoli, opacità centrale 15%, stesso fallback risorse della Beta 08. Nessuna cornice.
+- Nessun cambiamento alla sequenza media o allo scroll automatico via posizione del mouse, ancora rinviato.
+
+---
+
+# bartopOS 2.1 Beta 08 — 26 dicembre 2026
+
+- Wheel: alone ovale bianco sfumato dietro al logo centrale, solo con focus effettivo nella Wheel; ciclo di 1800 ms come gli highlight esistenti, fisso se Animate highlight è disabilitato.
+- Loghi disposti su un arco progressivo verso il lato esterno, speculare a sinistra/destra. Il cuore segue il logo sul lato esterno.
+- Rimossa la superficie opaca del velo durante i passaggi tra media. Dissolvenza dell'immagine/video e della relativa cornice; il video resta trasparente fino alla disponibilità del formato. Cornice calcolata dalle proporzioni sorgente anziché dal contentRect provvisorio.
+- Navigazione, timer media e tutte le altre viste invariati. Scroll automatico via posizione del mouse ancora rinviato.
+
+---
+
+# bartopOS 2.1 Beta 07 — 26 dicembre 2026
+
+- Wheel: titolo, metadati e descrizione sopra; area media centrata nello spazio inferiore, con dimensioni aumentate.
+- Sequenza ciclica: primo screenshot, primo video dopo 1,6 s di permanenza, tutti gli altri screenshot (3 s ciascuno), ritorno al primo. Senza video scorrono gli screenshot; un solo video usa il loop nativo.
+- Dissolvenza in uscita (180 ms) e in entrata (220 ms) per ogni media. Contenitori immagine/video separati, contorno sul contenuto dipinto come MediaView, poster scollegato durante il video per evitare strisce dello screenshot precedente. Fallback logo, asset guasti saltati senza ripetizioni nella stessa selezione.
+- Loghi della Wheel più grandi, riduzione progressiva per i loghi lontani dal centro.
+- Lo scorrimento automatico via posizione del mouse è rinviato: Grid, List, filtri e controlli esistenti invariati.
+
+---
+
+# bartopOS 2.1 Beta 06 — 26 dicembre 2026
+
+- Nuova visualizzazione Wheel per le piattaforme, oltre a Grid e List. Loghi trasparenti con scala e opacità variabili; nessun bordo di focus lampeggiante. Titolo testuale se il logo manca o non viene caricato.
+- Scheda compatta con screenshot, video dopo 1600 ms tramite PreviewPlayer, logo come fallback e spazio rimosso quando non sono presenti risorse. Rispetta l'opzione globale Allow video thumbnails e l'audio delle miniature. Proporzioni originali.
+- Cuore pieno/vuoto accanto ai loghi: click diretto o tasto Toggle favorite già in uso. Nessuna barra Play; conferma direttamente dalla Wheel, avvio predefinito o dettagli secondo preferenza.
+- Filtri All games/Favorites, ordinamento Title/Genre/Publisher/Rating, selettore alfabetico, navigazione e ripristino condivisi. Impostazioni Wheel indipendenti: posizione, dimensione, sfondo, info, descrizione, azione alla selezione.
+- Grid e List mantenuti; tutte le novità Home della Beta 05 conservate.
+
+---
+
+# bartopOS 2.1 Beta 05 — 26 dicembre 2026
+
+- Home page Settings: aggiunto il pulsante Preview dopo i cinque numeri delle collection; rimossa la preview fissa.
+- Finestra modale nello stile del selettore alfabetico, con tutte le collection attive in ordine, miniature dimostrative compatte nel rispettivo formato e limite configurato. La finestra si adatta allo spazio verticale disponibile.
+- Preview accessibile via mouse, tastiera e gamepad; chiusura con Indietro, conferma o click sulla freccia. Ripristino del focus e blocco dei controlli sottostanti.
+
+---
+
+# bartopOS 2.1 Beta 04 — 24 dicembre 2026
+
+- Home page Settings: Collection type e Number of games showcased hanno la stessa larghezza, con frecce allineate.
+- Preview senza box centrata nel pannello delle opzioni, con didascalia Home page preview e maggiore spazio sopra; il titolo della raccolta rimane a sinistra delle miniature.
+- Conservate le modifiche della Beta 03.
+
+---
+
+# bartopOS 2.1 Beta 03 — 24 dicembre 2026
+
+- Settings / Platform page / Grid Thumbnail: aggiunte le stesse sagome Wide, Tall, Square e Box Art già presenti in Home page, condividendo il delegate e il comportamento.
+- Conservate tutte le modifiche della Beta 02.
+
+---
+
+# bartopOS 2.1 Beta 02 — 24 dicembre 2026
+
+- Settings / Home: rimosso l'interruttore Yes/No separato. Click sul numero o conferma con tastiera/gamepad attivano/disattivano la collection, con spunta visibile.
+- Il passaggio del puntatore o le frecce sinistra/destra selezionano la collection senza modificarne l'attivazione. Le opzioni e la preview compaiono solo per la collection selezionata e attiva.
+- Preview senza box esterno, con titolo e card allineati a sinistra come in Home. Conservate le miniature dimostrative e le preferenze precedenti.
+- On game select, Collection type, Number of games showcased e Thumbnail format invariati.
+
+---
+
+# bartopOS 2.1 Beta 01 — 24 dicembre 2026
+
+- Settings / Home: On game select in testa, selettore dei cinque slot con indicatore attivo, interruttore indipendente, opzioni condizionali.
+- Tipo raccolta, numero di giochi (1–50) e formato indipendenti. Layout Sidebar/Tabs condiviso, selettori orizzontali.
+- Anteprima dimostrativa reattiva al formato; Box Art in Home tramite il delegate già usato dalla Grid; anteprime video escluse in Box Art come nella Grid.
+- Migrazione senza azzerare le impostazioni: limite globale precedente ereditato da ogni slot, None diventa disattivato.
+- Limiti esposti da proxy separati, anche per raccolte duplicate. Home compatta senza slot vuoti e messaggio se non vi sono contenuti.
+- Nessun commit remoto; base locale della 2.0 stabile.
+
+---
+
 # bartopOS 2.0 — 21 dicembre 2026
 
 Prima release stabile dopo la serie 1.1 Beta 21 (Fix 1–9). Include tutte le modifiche approvate e collaudate dal manutentore sul bartop Windows. Per le funzionalità principali consultare il README.

@@ -1,3 +1,191 @@
+# bartopOS 2.1 — collaudo release
+
+Il candidato Beta 14 + Update 8 è stato approvato dal manutentore sul bartop. I test automatizzati della release non sostituiscono le prove dal vivo su altri backend.
+
+## Controlli ripetibili
+
+Eseguire dalla radice del repository:
+
+```sh
+node tests/unit.js
+python3 tests/static.py
+```
+
+Risultati attesi della release: 111 gruppi JavaScript, 53 componenti QML raggiungibili, zero errori statici.
+
+## Smoke test per nuove installazioni o upgrade
+
+- Installazione pulita e aggiornamento dalla 2.0: conservare le preferenze, verificare valori validi e fallback; controllo Home/Platform Page, slot indipendenti, Preview, video/audio/logo e icone thumbnail.
+- Home: avvio con focus sulla casina e solo Menu/Settings; scendere sul primo gioco disponibile e verificare titolo raccolta in Focus. Provare raccolte vuote/disabilitate, formati diversi e ritorno da Settings/Game Details.
+- Grid: passare da Wide/Tall/Square a Box Art e cambiare piattaforma, anche con artwork a proporzioni miste; verificare assenza di sovrapposizioni, focus, badge preferiti e avvio/ritorno.
+- List: cinque larghezze e tre allineamenti, cuore, focus con testo lungo; in Full lanciare direttamente, in split Select → Play game → Launch. Controllare anche Toggle favorite, Back e media.
+- Wheel: speculare destra/sinistra e tutte le dimensioni, due glow, 100/40% al centro/vicini, fade in scorrimento. Media con e senza video, screenshot multipli, fallback logo, titolo fisso; descrizioni lunghe, opzioni disattivate, audio, sfondo, scanline.
+- Home/Grid/List/Wheel: sosta del mouse a 15% superiore/inferiore della viewport, velocità crescente e stessa cadenza del controller al bordo. La Home deve partire sotto la barra sistemi effettiva. Provare arresto ai limiti, cambio input, uscita zona, rotella, drag, cambio vista, filtri e guida.
+- Game Details e MediaView: focus Play, cuore, Back e selezione media/relativi; guida contestuale, nessun shortcut preferiti duplicato in Game Details. Confermare il ritorno corretto dalla galleria e dal gioco.
+- Tutti i temi: badge Home/Grid in Focus, cuore titolo Accent, contorni media e glow coerenti; verificare Porcelain corallo, scanline e resa media.
+- Pacchetto installabile: estrarre in bartopOS, verificare theme.cfg 2.1, assenza file di sviluppo e presenza licenza/risorse. Avviare Pegasus e provare almeno un gioco per vista.
+
+---
+
+## Storico del collaudo (archivio)
+
+# bartopOS 2.1 Beta 14 — collaudo candidato release
+
+- Grid: con il mouse fermo vicino al bordo inferiore sopra/sulla guida, attendere circa 250 ms; la griglia deve avanzare per righe. Fare lo stesso in alto, subito sotto i filtri. Avvicinare il puntatore agli estremi per aumentare la velocità, uscire dalla zona per fermare l'avanzamento. Ripetere in Wide/Tall/Square/Box Art, con ultima riga incompleta, 3–8 colonne e titoli sì/no.
+- List: testare sosta in alto e in basso nella colonna giochi, passaggio dalla selezione bloccata (click) allo scroll intenzionale, primo/ultimo gioco. Il pannello info/azioni/media non deve provocare scroll. 
+- Wheel: ripetere su entrambi i lati, Small/Medium/Large. Sosta in prossimità della dissolvenza superiore/inferiore, scroll lento e rapido, focus centrale coerente con titolo e media; scroll fermo quando si esce dalla zona. Controllare show help on/off.
+- In tutte le viste: tenere il mouse fermo oltre 5 secondi, verificare che lo scroll non si interrompa per la dissolvenza puntatore; usare joystick/tastiera durante lo scroll, cambiare sistema, aprire filtri/Go to/galleria/Settings, trascinare scrollbar, utilizzare rotella, uscire dalla finestra e disabilitare mouse. Il controller si arresta e non riparte senza movimento reale. Controllare click normale, nessun salto al bordo causato da delegate riciclati, nessun accesso involontario ai filtri al primo gioco.
+- Favoriti: cuore Grid (anche Box Art) Focus in tutti i temi, disco 60% con contrasto esistente; Home/List/Wheel/Game Details sempre Accent. Dimensioni immutate.
+- Ripetere Grid/Box Art test Beta 13 (in particolare Wide/Tall/Square verso Box Art e cambio SNES/Vector), verifica settings legacy e rientro Home.
+- 103 gruppi JavaScript superati, 53 QML verificati staticamente con zero errori rilevati. Il collaudo sul vero Pegasus/Qt5 rimane necessario prima della release.
+
+---
+
+# bartopOS 2.1 Beta 13 — collaudo pre-release
+
+- PRIORITÀ Box Art: partire in Wide, aprire Settings, passare a Box Art, tornare, selezionare un sistema mai aperto. Ripetere da Tall e Square, e passando tra SNES (copertine orizzontali/verticali), PC Engine e Vector/Arcade (flyer). Controllare righe senza sovrapposizioni e senza vuoti anomali, formato originale, focus allineato e titolo leggibile. Scorrere avanti/indietro; provare 3–8 colonne, titoli sì/no, filtri, preferiti, salto alfabetico e ritorno da gioco. Provare cambio sistema rapido durante il caricamento, collezione vuota, immagini mancanti, e ritorno a Wide/Tall/Square. Le celle hanno altezza uniforme per sistema, le immagini mantengono le proprie proporzioni; uno spazio non occupato in una singola cella mista è normale.
+- Wheel: media sopra, titolo alla stessa quota durante lo scorrimento veloce, anche con asset di proporzioni diverse o assenti. Provare Show media/Show description separatamente e insieme, cuore e metadati sempre presenti se disponibili, descrizioni corte/lunghe, cambio gioco durante lo scroll della descrizione, posizione Wheel speculare. Conferma avvia direttamente; non deve più esserci On game select in Wheel Settings. Home/Grid conservano la propria opzione.
+- Preferiti: Grid e Home, tutti i formati e temi (anche Porcelain), badge leggibile e proporzionato all'area effettiva, click non intercettato; List cuore Accent. Collezione Home attiva con titolo Focus al 100% anche nella prima riga.
+- Aggiornamento: usare una copia delle preferenze 2.0 e 2.1 beta, provare valori legacy, sconosciuti, chiavi mancanti, valori numerici fuori limite; i valori compatibili restano validi, quelli fuori dominio non rompono il menu. Vecchia azione Wheel ignorata. Verificare anche installazione pulita.
+- Test automatici: 100 gruppi JavaScript superati, 52 QML verificati staticamente, zero errori rilevati. Il collaudo visuale sul cabinato è ancora necessario prima della release.
+
+---
+
+# bartopOS 2.1 Beta 12 — collaudo pre-release
+
+- Home: partire a freddo con focus sull'icona casa; premere giù una volta e verificare contorno e pillola del primo gioco immediatamente. Destra deve andare al secondo, giù alla prossima raccolta utile. Ripetere dopo passaggio a un sistema, dopo Settings e dopo avvio gioco. Provare prima raccolta vuota/disabilitata, nessuna raccolta, formati Wide/Tall/Square/Box Art, ripristino di un indice non iniziale e puntatore.
+- Home: titolo attivo Accent al 100% anche sulla prima riga e durante scroll al bordo inferiore; focus gioco invariato, titoli e giochi inattivi ancora sfumati. Provare tutti i temi e ripetere navigazione per raccolte correlate in Game Details.
+- Wheel: stesso gioco e stesso sfondo, attivare scanline e confrontare Game Details, Wheel e List; verificare resa della texture con schermo 1280×1024, posizione a sinistra/destra e asset assenti, non sopra UI o media. Wheel con Screenshot/Fanart/None; senza scanline e con scanline, verificare la righina in Porcelain sopra Help Buttons, anche con guida nascosta. Lo sfondo deve fondersi gradualmente ai quattro bordi della pagina. Il diverso ritaglio artwork dovuto allo sfondo esteso è intenzionale.
+- Porcelain: Focus corallo #E64545, entrambi i glow, pillole, focus e cornici media; Accent invariato. Cuore vuoto text 40%, pieno Accent; fallback titolo senza media/box/logo, anteprima Box Art. Negli altri temi verificare gli stessi ruoli.
+- Ripetere smoke test beta 10–11 per settings, migrazione, scroll veloce Wheel, filtri, media, gallery, avvio gioco e ritorno. 95 gruppi JavaScript e 50 QML verificati staticamente; nessuna prova di rendering o playback reale senza Pegasus. Non promuovere a release stabile finché il collaudo sul cabinato non è completato.
+
+---
+
+# bartopOS 2.1 Beta 11 — collaudo
+
+- Con lo stesso gioco, confrontare scanline Wheel e Game Details (asset e opacità identici; il fondo Wheel conserva trasparenza e sfumatura proprie). Attivare/disattivare scanline, cambiare gioco/sistema, Screenshot/Fanart/None; controllare che non resti una texture vecchia o un bordo vivo.
+- Nel tema Porcelain verificare se la righina sopra Help Buttons permane con sfondo attivo/disattivo, e scanline attive/disattive. Nessuna correzione specifica introdotta.
+- Verificare entrambi i glow, Animate highlight Yes/No, renderer software e logo mancante. Porcelain rubino; negli altri temi il colore segue focusBorder. Cuore Accent e bordo dei media invariati. Provare cambio tema in entrambe le modalità.
+- Verificare livelli 100/40/25/15/9/5/2% a riposo e uscita quasi invisibile durante scroll veloce, su entrambe le posizioni Wheel e tutte le dimensioni. Ripetere i controlli Beta 10.
+- 93 gruppi JavaScript superati; verifica statica: 49 QML raggiungibili, zero errori rilevati. Rendering, playback e confronto visivo sul cabinato restano da verificare.
+
+---
+
+# bartopOS 2.1 Beta 10 — collaudo
+
+- Background Wheel: avvio a freddo, passare da List a Wheel, selezionare sistemi A/B/C mai visitati e tornare indietro; ogni gioco deve mostrare il proprio sfondo già al primo caricamento. Scorrere rapidamente e fermarsi; nessun asset precedente, nessun fondo vuoto se disponibile. Provare Screenshot/Fanart/None, asset mancanti e software/OpenGL. Centro al 15%, lati e angoli a zero; Show scanlines solo sfondo e solo se selezionato.
+- Wheel: Highlight type Oval glow/Logo glow, Animate highlight Yes/No, prova logo trasparente (glow più ampio), titolo senza logo, renderer software (ripiego ovale). In scroll continuo controllare arco arrotondato, opacità 100/60/38/25/15/8/4% a riposo e uscita trasparente; Small/Medium/Large e posizione sinistra/destra.
+- Titolo stabile in alto, prova 1941: Counter Attack e 18 Wheeler: American Pro Trucker, titoli corti/lunghi e tutte le modalità List e Game Details. Cuore vuoto 40%, pieno Accent; click e tasto preferiti sincronizzati.
+- Wheel combinazioni Show description/Show media: metadati sempre visibili se presenti; Show media No nessun decoder e opzione audio assente, riattivare ripristina scelta audio. Video incluso anche se Home/Grid hanno Allow video thumbnails No. Sequenza screenshot/video/screenshot invariata.
+- Settings: verificare ordine General/Home/Grid/List/Wheel/Game Details/Advanced, slot disabilitato lascia comunque le preferenze Home, pulsante Preview e ripristino focus. Audio/logo condizionali a video; scanline Wheel condizionale a background. Passare tra viste preservando focus e valori.
+- Migrazione Beta 09: valori globali video ereditati separatamente; modificare Home e verificare Grid e Wheel invariati e viceversa. Provare thumbnail video, audio, hide logo, box art, titoli Home/Grid e raccolte correlate. Game Details background video/audio e List devono restare invariati.
+- 91 gruppi di test JavaScript e 49 QML verificati staticamente; playback, rendering reale, caricamento a freddo e performance del glow da collaudare sul bartop Windows. Scroll per sola posizione mouse non implementato.
+
+---
+
+# bartopOS 2.1 Beta 09 — collaudo
+
+- Entrare in Wheel dalla barra: verificare alone ovale pieno, più luminoso al centro e senza anello, solo quando la Wheel ha focus. Provare Animate highlight Yes/No e tutti i temi.
+- Con più di 13 giochi, fermarsi lontano dagli estremi: controllare fino a sei loghi sopra e sotto, compressione verticale, sovrapposizione lieve, scala 0,8 e arco speculare. Provare Small/Medium/Large e Wheel a sinistra/destra. Tenere premuto joystick: nessun taglio evidente ai bordi, il logo uscente è quasi invisibile. Controllare i primi/ultimi titoli, collezioni brevi, filtri e salto alfabetico.
+- Mouse: verificare che cliccare/puntare i loghi nelle posizioni curve attivi il gioco corretto, anche in caso di sovrapposizione; rotella e filtri invariati. Nessuno scroll automatico per posizione.
+- Screenshot e Fanart come sfondo: centro 15%, trasparenza sui quattro lati e angoli, nessun bordo. Provare asset mancanti, None, passaggi rapidi e renderer software. Il fallback Fanart resta quello già implementato.
+- Cuore titolo: provare Wheel, List, Game Details, modalità Details/Game Title/Game Logo (e Hide in Game Details: nessun nuovo titolo), titoli lunghi, tutte le palette. Click e comando preferiti devono essere sincronizzati anche con filtro Favorites, rimozione dell'ultimo elemento e barra Play. Nessuna modifica alle tile Grid.
+- Ripetere verifica video Beta 08. 87 gruppi JavaScript e controllo statico di 49 QML superati; il rendering e il playback reali richiedono Pegasus Windows sul cabinato.
+
+---
+
+# bartopOS 2.1 Beta 08 — collaudo
+
+- Selezionare una piattaforma dalla barra: verificare che il logo centrale non abbia alone finché il focus resta sulla barra o sui filtri. Entrare nella Wheel: alone bianco ben visibile, solo dietro al game selezionato. Disabilitare Animate highlight e verificare alone fisso.
+- Scorrere con tastiera, gamepad e mouse; i loghi via via più lontani dal centro devono avvicinarsi al bordo esterno senza tagliare il cuore. Provare Wheel a destra e sinistra, Small/Medium/Large e titoli senza logo.
+- Provare video di proporzioni diverse dagli screenshot; durante il caricamento e le dissolvenze non deve comparire alcun rettangolo grande quanto il pannello, né una cornice provvisoria. Il contorno deve comparire assieme al media, sulle sue dimensioni effettive.
+- Ripetere i test della Beta 07, anche con renderer software e Grid/List/MediaView. 85 gruppi JavaScript e 46 QML verificati staticamente; playback, focus fisico e grafica da verificare sul cabinet Windows.
+
+---
+
+# bartopOS 2.1 Beta 07 — collaudo
+
+- In Wheel verificare titolo/descrizione sopra e media più grande, centrato nella parte inferiore. Provare descrizione molto lunga, disattivata, risoluzioni diverse, tutte le palette.
+- Con almeno tre screenshot di proporzioni differenti e un video controllare: screenshot 1, video dopo circa 1,6 s, screenshot 2, 3 ecc. ogni 3 s, ritorno al primo. Controllare che la cornice segua ogni contenuto e che non rimangano barre dell'immagine durante il video.
+- Provare media mancanti, solo logo, solo screenshot, più screenshot senza video, solo video, video corrotto e screenshot non caricato. Nessun autoplay quando il focus lascia la Wheel; nessuna ripresa del decoder in caso di errore nella stessa selezione.
+- Cambiare velocemente logo durante caricamento, dissolvenza, video, ultimo screenshot; verificare uscita verso filtri, Settings e avvio gioco. Confermare che Grid, List e MediaView non cambino comportamento.
+- Verificare loghi ingranditi, centro della Wheel e cuori raggiungibili via mouse. Non sono state introdotte zone automatiche di scroll.
+- 83 gruppi di test JavaScript e verifica statica di 46 QML superati. Il runtime Pegasus/Windows non è disponibile nell'ambiente; verificare dissolvenze, render video e navigazione direttamente sul bartop.
+
+---
+
+# bartopOS 2.1 Beta 06 — collaudo
+
+1. Settings / Platform page / Game View: scegliere Wheel e verificare posizione, tre dimensioni, sfondo, info, descrizione, azione alla selezione. Ritornare alla piattaforma; Grid e List devono restare disponibili e mantenere le loro preferenze.
+2. Provare una piattaforma con molti giochi e una con pochi. Verificare che il logo selezionato resti grande e centrale, la navigazione sia verticale e non compaia alcun bordo lampeggiante. Controllare i titoli senza logo.
+3. Provare screenshot senza video, screenshot con video, solo video, solo logo, nessun asset; verificare proporzioni e riduzione dello spazio della scheda. Sostare almeno 1,6 secondi prima di avviare il video. Cambiare rapidamente giochi, disabilitare video e audio, provare un video corrotto.
+4. Mouse: puntare/cliccare un logo, scorrere tramite rotella, cliccare il cuore senza avviare il gioco. Tastiera/gamepad: tasto Details (Toggle favorite), su/giù, conferma e annulla; verificare guida.
+5. Filtri All games/Favorites, tutti gli ordinamenti e salto alfabetico. Rimuovere l'ultimo preferito mentre il filtro Favorites è attivo: compare lo stato vuoto e il focus ritorna ai filtri.
+6. Avvio diretto (default) e Show details: ritorno dal gioco, da GameView e dalle piattaforme, con stesso gioco e filtro quando disponibile. Cambiare preferenza Grid/List/Wheel e ripetere.
+7. Testare Sidebar e Tabs, tutte le palette e la risoluzione 1280x1024; le proporzioni media e la posizione dei cuori vanno confermate sul bartop. Controllare anche la Preview Home della Beta 05.
+
+Controlli automatici: 80 gruppi JavaScript e verifica statica 45 QML superati. Non eseguito il runtime Pegasus.
+
+---
+
+# bartopOS 2.1 Beta 05 — collaudo
+
+- In Settings / Home page, selezionare Preview con freccia destra dopo la collection 5 e confermare, oppure fare click sul pulsante.
+- Provare cinque, tre, una e zero collection abilitate. Verificare che siano rappresentate solo quelle attive nell’ordine configurato e nel formato Wide/Tall/Square/Box Art. Verificare il limite con uno o due giochi.
+- Chiudere con Back, conferma o freccia della finestra: focus sul pulsante Preview; sinistra torna alla collection 5 senza cambiare spunte.
+- Aprire la finestra in Sidebar e Tabs a 1280x1024 e altre risoluzioni. Controllare che tutte le righe siano visibili e non tocchino la guida, che il puntatore non possa attivare controlli sottostanti o la barra sistemi e che la Home effettiva non sia modificata.
+- 76 gruppi di test JavaScript e verifica statica di 44 QML superati; collaudo grafico e runtime sul bartop necessario.
+
+---
+
+# bartopOS 2.1 Beta 04 — collaudo
+
+- Settings / Home page: verificare che le frecce di Collection type e Number of games showcased siano perfettamente allineate.
+- Verificare che preview e didascalia siano centrate nel pannello, più distanziate dalle opzioni, senza box e che non si sovrappongano alla guida pulsanti.
+- Provare i quattro formati in Sidebar e Tabs, anche a risoluzioni ridotte.
+- 74 gruppi JavaScript e controllo statico di 44 QML superati; verifica grafica da eseguire sul bartop.
+
+---
+
+# bartopOS 2.1 Beta 03 — collaudo
+
+- In Settings / Platform page / Grid Thumbnail confrontare tutte e quattro le icone con quelle di Home page; verificare selezione, contrasto e leggibilità in Sidebar e Tabs.
+- Ripetere i controlli Beta 02; nessuna modifica prevista alle preferenze o alla navigazione.
+- 74 gruppi di test JavaScript e controllo statico di 44 QML superati; resa grafica da verificare su Pegasus.
+
+---
+
+# bartopOS 2.1 Beta 02 — collaudo
+
+- Controlli automatici: 74 gruppi JavaScript e verifica statica di 44 QML superati.
+- In Sidebar e Tabs verificare che On game select rimanga al primo posto e non esista più la riga Enable collection.
+- Con mouse: passare sui numeri per consultare le opzioni, cliccare il numero per commutare la spunta. Con joystick/tastiera: sinistra/destra per selezionare e conferma per commutare.
+- Verificare che disattivando uno slot spariscano tutte le tre opzioni e la preview, senza azzerare le preferenze. Riattivarlo, verificando che ritornino.
+- Verificare che il cambio slot non modifichi le spunte, che le cinque spunte siano indipendenti e che il focus resti sul selettore quando si disattiva uno slot.
+- Anteprima: nessun box esterno, titolo e miniature allineati a sinistra, provare tutti e quattro i formati e le palette.
+- Tornare in Home e verificare che siano visibili soltanto le collection abilitate. Il test grafico e della navigazione fisica richiede Pegasus sul cabinet.
+
+---
+
+# bartopOS 2.1 Beta 01 — collaudo
+
+Controlli eseguiti: 74 gruppi di test JavaScript (incluse nuove verifiche di migrazione, limiti indipendenti e modelli condizionali), verifica statica Python di 44 componenti QML e risorse. Pegasus con QtQuick e il compilatore/linter QML completo non sono disponibili nell'ambiente: la prova di caricamento effettivo, grafica e navigazione va effettuata sul bartop.
+
+1. Chiudere Pegasus, fare backup del tema 2.0 e sostituire completamente la cartella bartopOS. Non cancellare il database per provare la migrazione.
+2. Settings / Home: verificare On game select per primo; selezionare tutti gli slot con mouse e joystick, controllare che ogni valore rimanga indipendente.
+3. Disattivare uno slot centrale, tornare in Home, verificare compattazione e assenza di focus fantasma. Riattivare e controllare che i valori siano conservati.
+4. Provare due slot dello stesso tipo con conteggi diversi, ad esempio 5 e 20; verificare il limite, lo scorrimento e l'avvio del gioco selezionato.
+5. Confrontare Wide, Tall, Square, Box Art e l'anteprima, incluse copertine mancanti, favoriti, titoli nascosti e scroll con mouse.
+6. Verificare che Box Art non avvii video in thumbnail, come in Grid.
+7. Testare Sidebar e Tabs a 1280x1024 e risoluzioni diverse; verificare che Collection type resti sulla stessa riga. Provare le sette palette e il passaggio da mouse a tastiera/gamepad.
+8. Disabilitare tutti gli slot: messaggio Home e possibilità di tornare ai Settings. Riattivare almeno uno slot.
+9. Verificare ritorno in Home dopo Settings e dopo avvio gioco, con voce selezionata e scrollbar.
+10. Su copia di configurazione nuova: cinque slot attivi con 20 giochi e formati Wide/Wide/Tall/Square/Square, On game select = Show details.
+
+Per rollback, ripristinare il backup del tema e, se necessario, quello della configurazione.
+
+---
+
 # bartopOS 2.0 — verifica finale
 
 Il manutentore ha confermato il funzionamento di tutti i fix della Beta 21, inclusi i nuovi loghi. La 2.0 mantiene esattamente il comportamento collaudato. Per ripetere localmente i controlli automatici: `node tests/unit.js` e `python3 tests/static.py`.

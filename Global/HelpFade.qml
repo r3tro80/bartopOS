@@ -10,7 +10,7 @@ Rectangle {
     gradient: Gradient {
         GradientStop { position: 0; color: Qt.rgba(fade.footerColor.r, fade.footerColor.g, fade.footerColor.b, 0) }
         GradientStop {
-            position: Math.max(0, 1 - helpMargin / Math.max(1, helpFadeHeight))
+            position: Math.max(0, 1 - helpMargin / Math.max(1, fade.height))
             color: Qt.rgba(fade.footerColor.r, fade.footerColor.g, fade.footerColor.b, 0.95)
         }
         GradientStop { position: 1; color: fade.footerColor }

@@ -29,10 +29,14 @@ FocusScope {
     property alias delegate: collectionList.delegate
     property alias collectionList: collectionList
     property bool showInactiveTitles: true
+    property bool boxArt: false
     property real topInset: 0
     property var collectionModel
     // Solo le raccolte Home abilitano l'avvio diretto.
     property bool launchOnSelect: false
+    // Le raccolte correlate conservano le preferenze delle miniature Grid.
+    property bool homeContext: false
+    readonly property color collectionFavoriteColor: homeContext ? theme.focusBorder : theme.accent
 
     // Solo la Home abilita il gradiente tra i delegate delle raccolte.
     // Le raccolte di GameView conservano il comportamento precedente.
@@ -43,6 +47,17 @@ FocusScope {
     signal activate(int activeIndex)
     signal activateSelected
     signal listHighlighted
+
+    // Attiva la selezione reale della riga, anche se il delegate corrente
+    // non è ancora stato creato: l'indice è indipendente dal focus grafico.
+    function focusCurrentGame() {
+        if (!root.enabled || collectionList.count <= 0) return false;
+        var index = collectionList.currentIndex;
+        if (index < 0 || index >= collectionList.count) index = collectionList.savedIndex;
+        collectionList.currentIndex = Math.max(0, Math.min(index, collectionList.count - 1));
+        collectionList.forceActiveFocus();
+        return true;
+    }
 
     // Selezione della riga prima dell'indice, anche quando era inattiva.
     function pointGame(index) {
@@ -74,8 +89,10 @@ FocusScope {
         font.family: subtitleFont.name
         font.pixelSize: vpx(18)
         font.bold: true
-        color: theme.text
-        opacity: root.focus ? 1 : 0.2
+        // Il titolo della riga Home attiva rimane fuori dal piano di fade.
+        color: root.homeContext && root.verticalFadeActive ? theme.focusBorder : theme.text
+        opacity: root.homeContext ? (root.verticalFadeActive ? 1 : 0.2) : (root.focus ? 1 : 0.2)
+        z: root.homeContext && root.verticalFadeActive ? 20 : 0
         anchors { top: parent.top; topMargin: root.topInset; left: parent.left; leftMargin: vpx(10) }
     }
 
@@ -115,8 +132,9 @@ FocusScope {
 
         property int savedIndex: 0
         onFocusChanged: {
+            if (root.homeContext) return;
             if (focus)
-                currentIndex = savedIndex;
+                currentIndex = count ? Math.max(0, Math.min(savedIndex, count - 1)) : -1;
             else {
                 if (currentIndex >= 0) savedIndex = currentIndex;
                 currentIndex = -1;
@@ -124,35 +142,74 @@ FocusScope {
 
         }
 
-        currentIndex: focus ? savedIndex : -1
-        Component.onCompleted: positionViewAtIndex(savedIndex, ListView.Visible)
+        // La Home conserva un indice valido anche quando è attiva la barra.
+        // Le righe di Game Details mantengono il comportamento precedente.
+        currentIndex: (root.homeContext || focus) && count ? Math.max(0, Math.min(savedIndex, count - 1)) : -1
+        onCurrentIndexChanged: {
+            if (root.homeContext && activeFocus && currentIndex >= 0) savedIndex = currentIndex;
+        }
+        onCountChanged: {
+            if (root.homeContext && (currentIndex < 0 || currentIndex >= count))
+                currentIndex = count ? Math.max(0, Math.min(savedIndex, count - 1)) : -1;
+        }
+        Component.onCompleted: if (count) positionViewAtIndex(Math.max(0, Math.min(savedIndex, count - 1)), ListView.Visible)
 
         model: collectionModel && collectionModel.games ? collectionModel.games : api.allGames
-        delegate: DynamicGridItem {
-            titleViewport: collectionList
-            showInactiveTitle: root.showInactiveTitles
-            selected: ListView.isCurrentItem && collectionList.activeFocus
-            previewPlaying: selected && !!collectionList.highlightItem && collectionList.highlightItem.previewPlaying
-            width: itemWidth
-            height: itemHeight
+        delegate: root.boxArt ? boxDelegate : dynamicDelegate
 
-            PointerTarget {
-                priority: 10
-                onPointed: { root.pointGame(index); }
-                onClicked: { root.pointGame(index); root.activateGame(); }
-            }
-            onHighlighted: {
-                collectionList.savedIndex = index;
-                collectionList.currentIndex = index;
-                listHighlighted();
-            }
+        Component {
+            id: dynamicDelegate
+            DynamicGridItem {
+                favoriteColor: root.collectionFavoriteColor
+                homeContext: root.homeContext
+                titleViewport: collectionList
+                showInactiveTitle: root.showInactiveTitles
+                selected: index === collectionList.currentIndex && collectionList.activeFocus
+                previewPlaying: selected && !!collectionList.highlightItem && collectionList.highlightItem.previewPlaying
+                width: itemWidth
+                height: itemHeight
 
-            onActivated: {
-                if (selected) {
-                    root.activateGame();
-                } else {
-                    activate(index);
+                PointerTarget {
+                    priority: 10
+                    onPointed: { root.pointGame(index); }
+                    onClicked: { root.pointGame(index); root.activateGame(); }
+                }
+                onHighlighted: {
+                    collectionList.savedIndex = index;
                     collectionList.currentIndex = index;
+                    listHighlighted();
+                }
+
+                onActivated: {
+                    if (selected) {
+                        root.activateGame();
+                    } else {
+                        activate(index);
+                        collectionList.currentIndex = index;
+                    }
+                }
+            }
+        }
+
+        Component {
+            id: boxDelegate
+            BoxArtGridItem {
+                favoriteColor: root.collectionFavoriteColor
+                gameData: modelData
+                titleViewport: collectionList
+                showInactiveTitle: root.showInactiveTitles
+                selected: index === collectionList.currentIndex && collectionList.activeFocus
+                width: itemWidth
+                height: itemHeight
+                PointerTarget {
+                    priority: 10
+                    onPointed: root.pointGame(index)
+                    onClicked: { root.pointGame(index); root.activateGame(); }
+                }
+                onHighlighted: root.pointGame(index)
+                onActivate: {
+                    if (selected) root.activateGame();
+                    else root.pointGame(index);
                 }
             }
         }
@@ -161,6 +218,8 @@ FocusScope {
             id: highlightcomponent
 
             ItemHighlight {
+                homeContext: root.homeContext
+                boxArt: root.boxArt
                 previewContext: root.verticalFadeView ? "home: " + root.title : "related: " + root.title
                 width: itemWidth
                 height: itemHeight

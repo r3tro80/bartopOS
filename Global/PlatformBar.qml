@@ -391,11 +391,11 @@ FocusScope {
         ListElement { name: "Settings"; button: "filters" }
         ListElement { name: "Select"; button: "accept" }
     }
+    // Sulla Home già aperta la conferma non ha una nuova azione.
     ListModel {
         id: nativeMenuHelp
         ListElement { name: "Menu"; button: "cancel" }
         ListElement { name: "Settings"; button: "filters" }
-        ListElement { name: "Select"; button: "accept" }
     }
     ListModel {
         id: detailsPlatformHelp

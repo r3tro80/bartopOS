@@ -18,6 +18,7 @@ import QtQuick 2.12
 import QtMultimedia 5.9
 import "VerticalList"
 import "GridView"
+import "WheelView"
 import "Global"
 import "GameDetails"
 import "ShowcaseView"
@@ -54,48 +55,45 @@ FocusScope {
         return ["Arrow", "Lightgun", "Arcade", "Pixel", "Cartoon"].indexOf(old) >= 0 ? old : "Arrow";
     }
 
-    // Unica fonte dei default per il tema e i selettori Settings.
-    // Le migrazioni legacy si applicano solo quando esistono davvero le vecchie chiavi.
+    // Unico resolver di valori, default e migrazione: le preferenze non
+    // riconosciute non raggiungono il layout o il selettore. Nessuna scrittura
+    // automatica e nessuna dipendenza dagli indici legacy del menu.
     function beta13Preference(name) {
         if (name === "Theme color") return beta14ThemeColor();
         if (name === "Mouse pointer") return mousePointerPreference();
-        if (name === "Enable mouse") return preference(name, "Yes") === "Yes" ? "Yes" : "No";
-        if (name === "Settings layout") return preference(name, "Sidebar") === "Tabs" ? "Tabs" : "Sidebar";
-        if (api.memory.has(name)) return api.memory.get(name);
-
-        if ((name === "Hide titles in Home" || name === "Hide titles in Grid View") &&
-                api.memory.has("Always show titles"))
-            return preference("Always show titles", "No") === "Yes" ? "No" : "Yes";
-        if (name === "Game details view" &&
-                (api.memory.has("Full details view") || api.memory.has("Game Logo")))
-            return preference("Full details view", "No") === "Yes" ? "Details" :
-                preference("Game Logo", "Show") === "Text only" ? "Game Title" :
-                preference("Game Logo", "Show") === "Hide" ? "Hide" : "Game Logo";
-        if (name === "Game details background" &&
-                (api.memory.has("Full details view") || api.memory.has("Video preview") ||
-                 api.memory.has("Game Background")))
-            return preference("Full details view", "No") !== "Yes" &&
-                preference("Video preview", "Yes") === "Yes" ? "Video" : preference("Game Background", "Screenshot");
-
         var defaults = {
+            "Enable mouse": "Yes",
+            "Settings layout": "Sidebar",
+            "Home allow video thumbnails": "Yes",
+            "Home play video thumbnail audio": "No",
+            "Home hide logo on video": "No",
+            "Grid allow video thumbnails": "Yes",
+            "Grid play video thumbnail audio": "No",
+            "Grid hide logo on video": "No",
+            "Wheel video preview audio": "No",
             "Game View": "Grid",
             "Grid Thumbnail": "Wide",
             "Number of columns": "4",
             "Game details background": "Screenshot",
             "Game details view": "Details",
             "List density": "Normal",
+            "List title alignment": "Left",
             "List width": "40%",
             "List game view": "Details",
             "List background": "Screenshot",
             "List show scanlines": "Yes",
+            "Wheel position": "Right",
+            "Wheel size": "Medium",
+            "Wheel background": "None",
+            "Wheel highlight type": "Oval glow",
+            "Wheel show scanlines": "No",
+            "Wheel show media": "Yes",
+            "Wheel show description": "Yes",
             "On game select": "Show details",
             "Home on game select": "Show details",
             "List show media": "Yes",
             "Game details show media": "Yes",
             "Show related games": "Yes",
-            "Allow video thumbnails": "Yes",
-            "Play video thumbnail audio": "No",
-            "Hide logo when thumbnail video plays": "No",
             "Hide button help": "No",
             "Help buttons style": "Gamepad",
             "Hide titles in Home": "No",
@@ -119,7 +117,96 @@ FocusScope {
             "Tall - Ratio": "0.66",
             "Debug mode": "No"
         };
-        return defaults.hasOwnProperty(name) ? defaults[name] : undefined;
+
+        var slot = /^Collection ([1-5]) - (Enabled|Count)$/.exec(name);
+        if (slot) {
+            if (slot[2] === "Enabled") {
+                var oldEnabled = preference("Collection " + slot[1], "") === "None" ? "No" : "Yes";
+                var enabled = preference(name, oldEnabled);
+                return enabled === "Yes" || enabled === "No" ? enabled : "Yes";
+            }
+            var rawCount = preference(name, preference("Number of games showcased", "20"));
+            var count = typeof rawCount === "number" || (typeof rawCount === "string" && rawCount.trim() !== "") ?
+                Number(rawCount) : NaN;
+            return String(isFinite(count) ? Math.max(1, Math.min(50, Math.round(count))) : 20);
+        }
+        // Le chiavi dismesse (es. Wheel on game select) non sono più lette.
+        if (!defaults.hasOwnProperty(name)) return undefined;
+        var fallback = defaults[name];
+        var value = fallback;
+        var videoLegacy = {
+            "Home allow video thumbnails": "Allow video thumbnails",
+            "Home play video thumbnail audio": "Play video thumbnail audio",
+            "Home hide logo on video": "Hide logo when thumbnail video plays",
+            "Grid allow video thumbnails": "Allow video thumbnails",
+            "Grid play video thumbnail audio": "Play video thumbnail audio",
+            "Grid hide logo on video": "Hide logo when thumbnail video plays",
+            "Wheel video preview audio": "Play video thumbnail audio"
+        };
+        if (api.memory.has(name)) {
+            value = api.memory.get(name);
+        } else if (videoLegacy.hasOwnProperty(name)) {
+            value = preference(videoLegacy[name], fallback);
+        } else if ((name === "Hide titles in Home" || name === "Hide titles in Grid View") &&
+                   api.memory.has("Always show titles")) {
+            var oldTitles = preference("Always show titles", "");
+            if (oldTitles === "Yes" || oldTitles === "No") value = oldTitles === "Yes" ? "No" : "Yes";
+        } else if (name === "Game details view" &&
+                   (api.memory.has("Full details view") || api.memory.has("Game Logo"))) {
+            var full = preference("Full details view", "No");
+            var logo = preference("Game Logo", "Show");
+            if (full === "Yes") value = "Details";
+            else if (full === "No" && ["Show", "Text only", "Hide"].indexOf(logo) >= 0)
+                value = logo === "Text only" ? "Game Title" : logo === "Hide" ? "Hide" : "Game Logo";
+        } else if (name === "Game details background" &&
+                   (api.memory.has("Full details view") || api.memory.has("Video preview") ||
+                    api.memory.has("Game Background"))) {
+            var oldFull = preference("Full details view", "No");
+            var oldVideo = preference("Video preview", "Yes");
+            if (oldFull === "No" && oldVideo === "Yes") value = "Video";
+            else if (oldFull === "Yes" || (oldFull === "No" && oldVideo === "No"))
+                value = preference("Game Background", fallback);
+        }
+
+        if (fallback === "Yes" || fallback === "No")
+            return value === "Yes" || value === "No" ? value : fallback;
+        if (/^Collection [1-5]$/.test(name))
+            return ["Recently Played", "Most Played", "Recommended", "Top by Publisher", "Top by Genre", "Favorites"].indexOf(value) >= 0 ? value : fallback;
+        if (/^Collection [1-5] - Thumbnail$/.test(name) || name === "Grid Thumbnail")
+            return ["Wide", "Tall", "Square", "Box Art"].indexOf(value) >= 0 ? value : fallback;
+        if (name === "Wide - Ratio" || name === "Tall - Ratio") {
+            var ratio = typeof value === "number" || (typeof value === "string" && value.trim() !== "") ? Number(value) : NaN;
+            if (!isFinite(ratio) || ratio < 0.01 || ratio > 0.99 ||
+                    Math.abs(ratio * 100 - Math.round(ratio * 100)) > 0.00001) return fallback;
+            // Il selettore Tall usa storicamente "0.7", quello Wide "0.70".
+            return name === "Tall - Ratio" && ratio === 0.7 ? "0.7" : ratio.toFixed(2);
+        }
+        var allowed = {
+            "Settings layout": ["Sidebar", "Tabs"],
+            "Game View": ["Grid", "List", "Wheel"],
+            "Number of columns": ["3", "4", "5", "6", "7", "8"],
+            "Game details background": ["Screenshot", "Fanart", "Video", "None"],
+            "Game details view": ["Details", "Game Logo", "Game Title", "Hide"],
+            "List density": ["Compact", "Normal", "Large"],
+            "List title alignment": ["Left", "Center", "Right"],
+            "List width": ["20%", "30%", "40%", "50%", "Full"],
+            "List game view": ["Details", "Game Logo", "Game Title", "Hide"],
+            "List background": ["Screenshot", "Fanart", "None"],
+            "Wheel position": ["Left", "Right"],
+            "Wheel size": ["Small", "Medium", "Large"],
+            "Wheel background": ["Screenshot", "Fanart", "None"],
+            "Wheel highlight type": ["Oval glow", "Logo glow"],
+            "On game select": ["Show details", "Launch game"],
+            "Home on game select": ["Show details", "Launch game"],
+            "Help buttons style": ["Gamepad", "Arcade"]
+        };
+        // Il numero globale è ormai solo un fallback per le collection.
+        if (name === "Number of games showcased") {
+            var oldCount = Number(value);
+            return isFinite(oldCount) && oldCount >= 1 ? String(Math.min(50, Math.round(oldCount))) : fallback;
+        }
+        if (name === "Number of columns" && typeof value === "number") value = String(value);
+        return allowed.hasOwnProperty(name) && allowed[name].indexOf(value) >= 0 ? value : fallback;
     }
 
     function readSettings() {
@@ -130,18 +217,30 @@ FocusScope {
             GameBackground:                  beta13Preference("Game details background"),
             GameDetailsView:                 beta13Preference("Game details view"),
             ListDensity:                     beta13Preference("List density"),
+            ListTitleAlignment:              beta13Preference("List title alignment"),
             ListWidth:                       beta13Preference("List width"),
             ListGameView:                    beta13Preference("List game view"),
             ListBackground:                  beta13Preference("List background"),
             ListShowScanlines:               beta13Preference("List show scanlines"),
+            WheelPosition:                   beta13Preference("Wheel position"),
+            WheelSize:                       beta13Preference("Wheel size"),
+            WheelBackground:                 beta13Preference("Wheel background"),
+            WheelHighlightType:              beta13Preference("Wheel highlight type"),
+            WheelShowScanlines:              beta13Preference("Wheel show scanlines"),
+            WheelShowMedia:                  beta13Preference("Wheel show media"),
+            WheelVideoPreviewAudio:          beta13Preference("Wheel video preview audio"),
+            WheelShowDescription:            beta13Preference("Wheel show description"),
             GridGameAction:                  beta13Preference("On game select"),
             HomeGameAction:                  beta13Preference("Home on game select"),
             ListShowMedia:                   beta13Preference("List show media"),
             DetailsShowMedia:                beta13Preference("Game details show media"),
             ShowRelatedGames:                beta13Preference("Show related games"),
-            AllowThumbVideo:                 beta13Preference("Allow video thumbnails"),
-            AllowThumbVideoAudio:            beta13Preference("Play video thumbnail audio"),
-            HideLogo:                        beta13Preference("Hide logo when thumbnail video plays"),
+            HomeAllowThumbVideo:             beta13Preference("Home allow video thumbnails"),
+            HomeThumbVideoAudio:             beta13Preference("Home play video thumbnail audio"),
+            HomeHideLogo:                    beta13Preference("Home hide logo on video"),
+            GridAllowThumbVideo:             beta13Preference("Grid allow video thumbnails"),
+            GridThumbVideoAudio:             beta13Preference("Grid play video thumbnail audio"),
+            GridHideLogo:                    beta13Preference("Grid hide logo on video"),
             HideButtonHelp:                  beta13Preference("Hide button help"),
             EnableMouse:                     beta13Preference("Enable mouse"),
             MousePointer:                    beta13Preference("Mouse pointer"),
@@ -154,16 +253,25 @@ FocusScope {
             ShowLaunchLoading:               beta13Preference("Show launch loading"),
             AllowVideoPreviewAudio:          beta13Preference("Video preview audio"),
             ShowScanlines:                   beta13Preference("Show scanlines"),
-            ShowcaseColumns:                 beta13Preference("Number of games showcased"),
             ShowcaseCollection1:             beta13Preference("Collection 1"),
+            ShowcaseCollection1_Enabled:     beta13Preference("Collection 1 - Enabled"),
+            ShowcaseCollection1_Count:       beta13Preference("Collection 1 - Count"),
             ShowcaseCollection1_Thumbnail:   beta13Preference("Collection 1 - Thumbnail"),
             ShowcaseCollection2:             beta13Preference("Collection 2"),
+            ShowcaseCollection2_Enabled:     beta13Preference("Collection 2 - Enabled"),
+            ShowcaseCollection2_Count:       beta13Preference("Collection 2 - Count"),
             ShowcaseCollection2_Thumbnail:   beta13Preference("Collection 2 - Thumbnail"),
             ShowcaseCollection3:             beta13Preference("Collection 3"),
+            ShowcaseCollection3_Enabled:     beta13Preference("Collection 3 - Enabled"),
+            ShowcaseCollection3_Count:       beta13Preference("Collection 3 - Count"),
             ShowcaseCollection3_Thumbnail:   beta13Preference("Collection 3 - Thumbnail"),
             ShowcaseCollection4:             beta13Preference("Collection 4"),
+            ShowcaseCollection4_Enabled:     beta13Preference("Collection 4 - Enabled"),
+            ShowcaseCollection4_Count:       beta13Preference("Collection 4 - Count"),
             ShowcaseCollection4_Thumbnail:   beta13Preference("Collection 4 - Thumbnail"),
             ShowcaseCollection5:             beta13Preference("Collection 5"),
+            ShowcaseCollection5_Enabled:     beta13Preference("Collection 5 - Enabled"),
+            ShowcaseCollection5_Count:       beta13Preference("Collection 5 - Count"),
             ShowcaseCollection5_Thumbnail:   beta13Preference("Collection 5 - Thumbnail"),
             WideRatio:                       beta13Preference("Wide - Ratio"),
             TallRatio:                       beta13Preference("Tall - Ratio")
@@ -203,15 +311,25 @@ FocusScope {
     readonly property var homeSessionIndices: homeSession && api.allGames.count ?
         Utils.homeSampleIndices(api.allGames, homeSession.recommended, homeSession.hints) : ({})
 
+    // Le liste sorgente sono condivise, ma ogni slot espone solo il proprio limite.
+    readonly property int homeMaxCount: Math.max(Number(settings.ShowcaseCollection1_Count), Number(settings.ShowcaseCollection2_Count), Number(settings.ShowcaseCollection3_Count), Number(settings.ShowcaseCollection4_Count), Number(settings.ShowcaseCollection5_Count))
+
+    readonly property int homeRecommendedCount: Math.max(1,
+        settings.ShowcaseCollection1 === "Recommended" ? Number(settings.ShowcaseCollection1_Count) : 0,
+        settings.ShowcaseCollection2 === "Recommended" ? Number(settings.ShowcaseCollection2_Count) : 0,
+        settings.ShowcaseCollection3 === "Recommended" ? Number(settings.ShowcaseCollection3_Count) : 0,
+        settings.ShowcaseCollection4 === "Recommended" ? Number(settings.ShowcaseCollection4_Count) : 0,
+        settings.ShowcaseCollection5 === "Recommended" ? Number(settings.ShowcaseCollection5_Count) : 0)
+
     // Mantiene le scelte casuali per la sessione, anche ricreando Home.
     function ensureHomeSession() {
-        var limit = Math.min(50, Math.max(1, Number(settings.ShowcaseColumns) || 15));
+        var limit = homeRecommendedCount;
         if (!homeSession || homeSession.limit !== limit)
             homeSession = Utils.createHomeSession(api.allGames, limit, homeSession, Math.random);
     }
     onSettingsChanged: {
         if (settings.EnableMouse !== "Yes" && pointerIdle) { endPointerDrag(); hidePointer(0); }
-        if (homeSession) ensureHomeSession();
+        if (homeSession) Qt.callLater(ensureHomeSession);
     }
 
     // Azzera l’indice salvato al cambio di collezione
@@ -370,7 +488,7 @@ FocusScope {
     function returnedFromGame() {
         try {
             var history = JSON.parse(api.memory.get("lastState") || "[]");
-            var validStates = ["showcasescreen", "softwaregridscreen", "softwarescreen",
+            var validStates = ["showcasescreen", "softwaregridscreen", "softwarescreen", "softwarewheelscreen",
                                "gameviewscreen", "settingsscreen"];
             lastState = Array.isArray(history) ? history.filter(function(value) {
                 return validStates.indexOf(value) >= 0;
@@ -416,7 +534,7 @@ FocusScope {
                 sortByFilter.length - 1));
             orderBy = sortByIndex === 3 ? Qt.DescendingOrder : Qt.AscendingOrder;
             var saved = api.memory.get("savedState");
-            restoreGridSelection = saved === "softwaregridscreen" || saved === "softwarescreen";
+            restoreGridSelection = saved === "softwaregridscreen" || saved === "softwarescreen" || saved === "softwarewheelscreen";
             restoreHomeSelection = saved === "showcasescreen";
             root.state = validStates.indexOf(saved) >= 0 && (saved !== "gameviewscreen" || currentGame) ? saved : "showcasescreen";
         } catch (error) {
@@ -446,7 +564,7 @@ FocusScope {
         var colors = palettes[settings.ThemeColor] || palettes.Blue;
         var light = settings.ThemeColor === "Porcelain";
         // Il focus ha una palette propria, indipendente dall'Accent.
-        var focusColors = {Blue: "#FFFFFF", Porcelain: "#0078D4",
+        var focusColors = {Blue: "#FFFFFF", Porcelain: "#E64545",
             Amber: "#FFFFFF", Outrun: "#FFFFFF", Miami: "#FFFFFF",
             Inferno: "#FFFFFF", Electric: "#FFFFFF"};
         var focusColor = focusColors[settings.ThemeColor] || focusColors.Blue;
@@ -463,7 +581,7 @@ FocusScope {
             focusBorder: focusColor,
             titleBackground: focusColor,
             titleText: light ? "#FFFFFF" : "#000000",
-            mediaBorder: light ? "#202328" : "#FFFFFF",
+            mediaBorder: focusColor,
             footer: light ? colors[2] : "#000000",
             toggleOff: light ? "#B7BBC0" : "#666b76",
             toggleOffText: light ? "#30343A" : "#FFFFFF",
@@ -487,6 +605,9 @@ FocusScope {
             name: "softwaregridscreen";
         },
         State {
+            name: "softwarewheelscreen";
+        },
+        State {
             name: "showcasescreen";
         },
         State {
@@ -500,7 +621,7 @@ FocusScope {
     property var lastState: []
 
     readonly property real inactiveArtworkScale: 0.95
-    readonly property bool collectionScreen: state === "softwaregridscreen" || state === "softwarescreen"
+    readonly property bool collectionScreen: state === "softwaregridscreen" || state === "softwarescreen" || state === "softwarewheelscreen"
     readonly property bool mainScreen: state === "showcasescreen" || collectionScreen ||
                                        state === "gameviewscreen" || state === "settingsscreen"
     readonly property bool platformVisible: mainScreen && !launchActive
@@ -544,7 +665,7 @@ FocusScope {
             lastState = ["showcasescreen"];
         }
         currentCollectionIndex = index;
-        var target = settings.PlatformView === "Grid" ? "softwaregridscreen" : "softwarescreen";
+        var target = settings.PlatformView === "Wheel" ? "softwarewheelscreen" : settings.PlatformView === "Grid" ? "softwaregridscreen" : "softwarescreen";
         restoreGridSelection = fromDetails;
         restoreGameIdentity = selectedIdentity;
         restoreFallbackIdentity = "";
@@ -586,7 +707,7 @@ FocusScope {
     function focusGamePlatformBar() {
         if (state === "gameviewscreen" && displayedCollectionIndex >= 0 &&
                 displayedCollectionIndex < api.collections.count) {
-            var target = settings.PlatformView === "Grid" ? "softwaregridscreen" : "softwarescreen";
+            var target = settings.PlatformView === "Wheel" ? "softwarewheelscreen" : settings.PlatformView === "Grid" ? "softwaregridscreen" : "softwarescreen";
             var origin = lastState.length ? lastState[lastState.length - 1] : "";
             if (currentCollectionIndex !== displayedCollectionIndex || origin === "showcasescreen") {
                 currentCollectionIndex = displayedCollectionIndex;
@@ -615,8 +736,8 @@ FocusScope {
         if (state === "settingsscreen") settings = readSettings();
         var target = lastState.length ? lastState.pop() : "showcasescreen";
         // Anche la scelta Grid/List effettuata nelle impostazioni vale al ritorno.
-        if (target === "softwarescreen" || target === "softwaregridscreen")
-            target = settings.PlatformView === "Grid" ? "softwaregridscreen" : "softwarescreen";
+        if (target === "softwarescreen" || target === "softwaregridscreen" || target === "softwarewheelscreen")
+            target = settings.PlatformView === "Wheel" ? "softwarewheelscreen" : settings.PlatformView === "Grid" ? "softwaregridscreen" : "softwarescreen";
         if (leaving === "gameviewscreen") {
             if (target === "softwaregridscreen" || target === "softwarescreen") {
                 // Il modello filtrato verifica l'identità, poi l'origine.
@@ -713,6 +834,7 @@ FocusScope {
                          root.state === "showcasescreen" ? showcaseview :
                          root.state === "softwaregridscreen" ? gridview :
                          root.state === "softwarescreen" ? listview :
+                         root.state === "softwarewheelscreen" ? wheelview :
                          root.state === "gameviewscreen" ? gameview : settingsview
 
         onLoaded: {
@@ -757,6 +879,12 @@ FocusScope {
     }
 
     Component {
+        id: wheelview
+
+        WheelViewMenu { focus: true }
+    }
+
+    Component {
         id: gameview
 
         GameView {
@@ -775,10 +903,12 @@ FocusScope {
     // Gli elenchi lo mantengono globale; nei dettagli è dietro i media.
     HelpFade {
         id: helpFade
+        height: helpFadeHeight
         visible: root.mainScreen && settings.HideButtonHelp === "No" &&
                  root.state !== "gameviewscreen" &&
                  root.state !== "softwaregridscreen" &&
                  root.state !== "softwarescreen" &&
+                 root.state !== "softwarewheelscreen" &&
                  root.state !== "showcasescreen"
         z: 10
     }
@@ -816,21 +946,42 @@ FocusScope {
     // Riserva geometrica riusabile per le barre orizzontali.
     readonly property real mouseScrollSpace: settings.EnableMouse === "Yes" ? vpx(18) : 0
 
+    EdgeAutoScroll {
+        id: edgeScroller
+        coordinateRoot: root
+        owner: mainContent.item
+        collectionIdentity: currentCollection
+        navigationContext: root.state + ":" + sortByIndex + ":" + showFavs
+        helpTop: buttonbar.visible ? buttonbar.y : root.height
+        permitted: settings.EnableMouse === "Yes" && root.mainScreen && !root.launchActive &&
+            !root.pointerDragTarget && !pointerBlocker.pressed &&
+            Qt.application.state === Qt.ApplicationActive &&
+            (root.state === "showcasescreen" || root.state === "softwaregridscreen" ||
+             root.state === "softwarescreen" || root.state === "softwarewheelscreen") &&
+            !!owner && !!owner.edgeScrollAllowed
+        onEngagedChanged: {
+            if (engaged) pointerIdle.stop();
+            else if (root.pointerAlpha > 0 && !root.pointerDragTarget && !pointerBlocker.pressed)
+                pointerIdle.restart();
+        }
+    }
+
     Timer {
         id: pointerIdle
         interval: 5000
         repeat: false
-        onTriggered: if (!pointerDragTarget) root.hidePointer(300)
+        onTriggered: if (!pointerDragTarget && !edgeScroller.engaged) root.hidePointer(300)
     }
 
     function showPointer() {
         if (settings.EnableMouse !== "Yes" || launchActive) return;
         pointerFade.stop();
         pointerAlpha = 1;
-        if (!pointerDragTarget) pointerIdle.restart();
+        if (!pointerDragTarget && !edgeScroller.engaged) pointerIdle.restart();
     }
 
     function hidePointer(duration) {
+        edgeScroller.cancel();
         pointerIdle.stop();
         pointerHoverTarget = null;
         pointerFade.stop();
@@ -849,12 +1000,20 @@ FocusScope {
 
     // Chiamato dagli handler reali di tastiera/gamepad, mai dal click.
     function noteKeyboardInput() {
+        edgeScroller.cancel();
         if (launchActive) return;
         if (pointerDragTarget) {
             pointerGestureHandled = true;
             endPointerDrag();
         }
         if (pointerAlpha > 0 && (!pointerFade.running || pointerFade.duration !== 200)) hidePointer(200);
+    }
+
+    // La cadenza del gamepad è quella emessa da Pegasus/Qt, non un valore
+    // presupposto dal tema. Il mouse usa la stessa cadenza al bordo.
+    function noteVerticalNavigation(direction, repeated) {
+        noteKeyboardInput();
+        edgeScroller.observeNavigationRepeat(direction, repeated, Date.now());
     }
 
     // Il passaggio fuori dall'applicazione non riattiva il puntatore al rientro.
@@ -888,11 +1047,12 @@ FocusScope {
         var priority = -1;
         var gallery = mainContent.item && mainContent.item.galleryOpen;
         var letterModal = mainContent.item && mainContent.item.letterPickerOpen;
+        var homePreviewModal = mainContent.item && mainContent.item.homePreviewOpen;
         for (var i = pointerTargets.length - 1; i >= 0; --i) {
             var target = pointerTargets[i];
             if (!target || target.priority <= priority ||
                     (gallery && (target.priority < 20 || (target.draggable && !target.galleryDragAllowed))) ||
-                    (letterModal && target.priority < 90) ||
+                    ((letterModal || homePreviewModal) && target.priority < 90) ||
                     (kind === "wheel" && !target.wheelable) ||
                     (kind === "hover" && !target.hoverable) ||
                     (kind === "click" && !target.clickable) ||
@@ -931,6 +1091,7 @@ FocusScope {
         propagateComposedEvents: false
         // Il destro viene consumato senza azione. Le barre catturano solo il sinistro.
         onPressed: {
+            edgeScroller.cancel();
             mouse.accepted = true;
             if (mouse.button !== Qt.LeftButton) return;
             root.pointerGestureHandled = false;
@@ -958,7 +1119,11 @@ FocusScope {
             root.endPointerDrag();
             root.hidePointer(0);
         }
-        onExited: if (!root.pointerDragTarget) root.hidePointer(0)
+        onExited: {
+            root.pointerLastX = -1;
+            root.pointerLastY = -1;
+            if (!root.pointerDragTarget) root.hidePointer(0);
+        }
         onPositionChanged: {
             // Una variazione di layout non deve riattivare il cursore fermo.
             if (mouse.x === root.pointerLastX && mouse.y === root.pointerLastY && !root.pointerDragTarget) return;
@@ -969,6 +1134,12 @@ FocusScope {
             if (root.pointerDragTarget) {
                 var pt = root.pointerDragTarget.mapFromItem(root, mouse.x, mouse.y);
                 root.pointerDragTarget.dragMoved(pt.x, pt.y);
+                return;
+            }
+            // Il bordo ha precedenza sul puntamento delle carte che scorrono.
+            // Non lasciare che i delegate riciclati cambino di nuovo l'indice.
+            if (!pressed && edgeScroller.updatePosition(mouse.x, mouse.y)) {
+                root.pointerHoverTarget = null;
                 return;
             }
             var target = root.pointerHit(mouse.x, mouse.y, "hover");
@@ -988,6 +1159,7 @@ FocusScope {
         onDoubleClicked: mouse.accepted = true
         onPressAndHold: mouse.accepted = true
         onWheel: {
+            edgeScroller.cancel();
             wheel.accepted = true;
             if (settings.EnableMouse !== "Yes" || root.launchActive) return;
             root.showPointer();

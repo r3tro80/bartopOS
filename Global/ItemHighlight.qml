@@ -24,7 +24,8 @@ Item {
     property string previewContext: "thumbnail"
     property bool selected
     property bool boxArt
-    property bool playVideo: settings.AllowThumbVideo === "Yes" && !boxArt
+    property bool homeContext: false
+    property bool playVideo: (homeContext ? settings.HomeAllowThumbVideo : settings.GridAllowThumbVideo) === "Yes" && !boxArt
     readonly property bool previewPlaying: preview.ready
 
     Item {
@@ -53,7 +54,7 @@ Item {
             anchors.fill: parent
             requested: root.selected && root.playVideo
             mediaSource: game && game.assets.videoList.length ? game.assets.videoList[0] : ""
-            muted: settings.AllowThumbVideoAudio === "No"
+            muted: (root.homeContext ? settings.HomeThumbVideoAudio : settings.GridThumbVideoAudio) === "No"
         }
     }
 }

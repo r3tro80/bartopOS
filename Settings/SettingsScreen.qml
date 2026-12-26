@@ -56,10 +56,6 @@ FocusScope {
         id: settingsModel
 
         ListElement {
-            settingName: "Allow video thumbnails"
-            setting: "Yes,No"
-        }
-        ListElement {
             settingName: "Animate highlight"
             setting: "No,Yes"
         }
@@ -68,10 +64,6 @@ FocusScope {
             setting: "No,Yes"
         }
 
-        ListElement {
-            settingName: "Hide titles in Home"
-            setting: "Yes,No"
-        }
         ListElement {
             settingName: "Hide help buttons"
             setting: "No,Yes"
@@ -120,58 +112,102 @@ FocusScope {
         }
     }
 
+    // Lo slot evidenziato è indipendente dallo stato della sua spunta.
+    property int homeSlot: 1
+    readonly property string homeSlotPrefix: "Collection " + homeSlot
+    readonly property bool homeSlotEnabled: settings["ShowcaseCollection" + homeSlot + "_Enabled"] === "Yes"
+    property bool homePreviewSelected: false
+    readonly property bool homePreviewOpen: homePreview.opened
+
+    // Preview è un sesto bersaglio, non uno slot e non una preferenza salvata.
+    function openHomePreview() {
+        homePreviewSelected = true;
+        homePreview.openPreview();
+        sfxAccept.play();
+    }
+
+    function restoreHomePreviewFocus() {
+        homePreviewSelected = true;
+        settingsList.currentIndex = 1;
+        settingsList.forceActiveFocus();
+        currentHelpbarModel = settingsHelpModel;
+    }
+
     ListModel {
         id: showcaseSettingsModel
-        ListElement {
-            settingName: "Number of games showcased"
-            setting: "15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,1,2,3,4,5,6,7,8,9,10,11,12,13,14"
-        }
-        ListElement {
-            settingName: "Collection 1"
-            setting: "Recently Played,Most Played,Recommended,Top by Publisher,Top by Genre,None,Favorites"
-        }
-        ListElement {
-            settingName: "Collection 1 - Thumbnail"
-            setting: "Wide,Tall,Square"
-        }
-        ListElement {
-            settingName: "Collection 2"
-            setting: "Most Played,Recommended,Top by Publisher,Top by Genre,None,Favorites,Recently Played"
-        }
-        ListElement {
-            settingName: "Collection 2 - Thumbnail"
-            setting: "Wide,Tall,Square"
-        }
-        ListElement {
-            settingName: "Collection 3"
-            setting: "Top by Publisher,Top by Genre,None,Favorites,Recently Played,Most Played,Recommended"
-        }
-        ListElement {
-            settingName: "Collection 3 - Thumbnail"
-            setting: "Wide,Tall,Square"
-        }
-        ListElement {
-            settingName: "Collection 4"
-            setting: "Top by Genre,None,Favorites,Recently Played,Most Played,Recommended,Top by Publisher"
-        }
-        ListElement {
-            settingName: "Collection 4 - Thumbnail"
-            setting: "Wide,Tall,Square"
-        }
-        ListElement {
-            settingName: "Collection 5"
-            setting: "None,Favorites,Recently Played,Most Played,Recommended,Top by Publisher,Top by Genre"
-        }
-        ListElement {
-            settingName: "Collection 5 - Thumbnail"
-            setting: "Wide,Tall,Square"
-        }
-        ListElement {
-            settingName: "On game select"
-            setting: "Show details,Launch game"
-        }
-
+        ListElement { settingName: "On game select"; setting: "Show details,Launch game" }
+        ListElement { settingName: "Collections"; setting: "1,2,3,4,5" }
     }
+
+    // Aggiorna solo le righe variate; i delegate delle voci invariate
+    // mantengono il focus e il valore anche in presenza di opzioni condizionali.
+    function syncOptionRows(model, start, rows) {
+        for (var j = 0; j < rows.length; j++) {
+            var index = start + j;
+            var wanted = rows[j];
+            if (index < model.count && model.get(index).settingName === wanted.settingName) continue;
+            var found = -1;
+            for (var k = index + 1; k < model.count; k++) {
+                if (model.get(k).settingName === wanted.settingName) { found = k; break; }
+            }
+            if (found >= 0) model.remove(index, found - index);
+            else if (index < model.count) model.insert(index, wanted);
+            else model.append(wanted);
+        }
+        var end = start + rows.length;
+        if (model.count > end) model.remove(end, model.count - end);
+    }
+
+    // Le tre impostazioni video hanno gli stessi nomi, ma chiavi per vista.
+    function thumbnailOptions(allowVideo) {
+        var rows = [{settingName: "Allow video thumbnails", setting: "Yes,No"}];
+        if (allowVideo === "Yes") {
+            rows.push({settingName: "Play audio on video thumbnail", setting: "No,Yes"});
+            rows.push({settingName: "Hide logo when thumbnail video plays", setting: "No,Yes"});
+        }
+        return rows;
+    }
+
+    // On game select e Collections rimangono i primi due elementi.
+    // Le opzioni della singola collection precedono quelle generali della Home.
+    function syncHomeOptions() {
+        var rows = [];
+        if (homeSlotEnabled) {
+            rows.push({settingName: "Collection type",
+                setting: "Recently Played,Most Played,Recommended,Top by Publisher,Top by Genre,Favorites"});
+            rows.push({settingName: "Number of games showcased",
+                setting: "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50"});
+            rows.push({settingName: "Thumbnail format", setting: "Wide,Tall,Square,Box Art"});
+        } else if (settingsList.model === showcaseSettingsModel &&
+                   settingsList.currentIndex >= 2 && settingsList.currentIndex < showcaseSettingsModel.count &&
+                   ["Collection type","Number of games showcased","Thumbnail format"].indexOf(
+                       showcaseSettingsModel.get(settingsList.currentIndex).settingName) >= 0) {
+            settingsList.currentIndex = 1;
+        }
+        rows = rows.concat(thumbnailOptions(settings.HomeAllowThumbVideo));
+        rows.push({settingName: "Hide titles in Home", setting: "Yes,No"});
+        syncOptionRows(showcaseSettingsModel, 2, rows);
+    }
+
+    // Spostarsi tra i numeri mostra le preferenze senza cambiare la spunta.
+    function selectHomeSlot(slot) {
+        homePreviewSelected = false;
+        homeSlot = Math.max(1, Math.min(5, slot));
+        syncHomeOptions();
+    }
+
+    // Il click o la conferma inverte solo la chiave Enabled dello slot.
+    function toggleHomeSlot(slot) {
+        selectHomeSlot(slot);
+        var key = "Collection " + homeSlot + " - Enabled";
+        var value = homeSlotEnabled ? "No" : "Yes";
+        api.memory.set(key, value);
+        api.memory.set(key + "Index", value === "Yes" ? 0 : 1);
+        settings = readSettings();
+        syncHomeOptions();
+    }
+
+    onHomeSlotEnabledChanged: if (optionsInitialized) syncHomeOptions()
 
     property var showcasePage: {
         return {
@@ -186,7 +222,7 @@ FocusScope {
         // Seleziona la modalita di visualizzazione dei giochi della piattaforma.
         ListElement {
             settingName: "Game View"
-            setting: "Grid,List"
+            setting: "Grid,List,Wheel"
         }
 
     }
@@ -218,19 +254,9 @@ FocusScope {
         }
     }
 
-    // Mostra le opzioni dipendenti da video e guida pulsanti.
-    // Mantiene i selettori principali e tutte le preferenze memorizzate.
+    // Mostra solo le opzioni globali dipendenti da guida e mouse.
     function syncGeneralOptions() {
-        var expanded = settingsModel.count > 1 &&
-            settingsModel.get(1).settingName === "Play audio on video thumbnail";
-        if (settings.AllowThumbVideo === "Yes" && !expanded) {
-            settingsModel.insert(1, {settingName: "Play audio on video thumbnail", setting: "No,Yes"});
-            settingsModel.insert(2, {settingName: "Hide logo when thumbnail video plays", setting: "No,Yes"});
-        } else if (settings.AllowThumbVideo !== "Yes" && expanded) {
-            settingsModel.remove(1, 2);
-        }
-
-        // Cerca la voce principale dopo l'eventuale variazione delle righe video.
+        // Cerca la voce principale della guida pulsanti.
         for (var i = 0; i < settingsModel.count; i++) {
             if (settingsModel.get(i).settingName !== "Hide help buttons") continue;
             var hasStyle = i + 1 < settingsModel.count &&
@@ -255,30 +281,40 @@ FocusScope {
         }
     }
 
-    // Inserisce solo le righe pertinenti, senza azzerare il selettore corrente.
+    // Ordine approvato delle tre modalità; nessun controllo di un'altra vista.
     function syncPlatformOptions() {
-        if (gridSettingsModel.count > 1) gridSettingsModel.remove(1, gridSettingsModel.count - 1);
+        var rows = [];
         if (settings.PlatformView === "Grid") {
-            gridSettingsModel.append({settingName: "Grid Thumbnail", setting: "Wide,Tall,Square,Box Art"});
-            gridSettingsModel.append({settingName: "Number of columns", setting: "3,4,5,6,7,8"});
-            gridSettingsModel.append({settingName: "Hide titles in Grid View", setting: "Yes,No"});
-            gridSettingsModel.append({settingName: "On game select", setting: "Show details,Launch game"});
+            rows.push({settingName: "On game select", setting: "Show details,Launch game"});
+            rows.push({settingName: "Grid Thumbnail", setting: "Wide,Tall,Square,Box Art"});
+            rows.push({settingName: "Number of columns", setting: "3,4,5,6,7,8"});
+            rows = rows.concat(thumbnailOptions(settings.GridAllowThumbVideo));
+            rows.push({settingName: "Hide titles in Grid View", setting: "Yes,No"});
+        } else if (settings.PlatformView === "Wheel") {
+            rows.push({settingName: "Wheel position", setting: "Left,Right"});
+            rows.push({settingName: "Wheel size", setting: "Small,Medium,Large"});
+            rows.push({settingName: "Highlight type", setting: "Oval glow,Logo glow"});
+            rows.push({settingName: "Background", setting: "Screenshot,Fanart,None"});
+            if (settings.WheelBackground !== "None")
+                rows.push({settingName: "Show scanlines", setting: "Yes,No"});
+            rows.push({settingName: "Show description", setting: "Yes,No"});
+            rows.push({settingName: "Show media", setting: "Yes,No"});
+            if (settings.WheelShowMedia === "Yes")
+                rows.push({settingName: "Play audio on video previews", setting: "No,Yes"});
         } else {
-            gridSettingsModel.append({settingName: "List density", setting: "Compact,Normal,Large"});
-            gridSettingsModel.append({settingName: "List width", setting: "20%,30%,40%,50%"});
-            gridSettingsModel.append({settingName: "List game view", setting: "Details,Game Logo,Game Title,Hide"});
-            gridSettingsModel.append({settingName: "Background", setting: "Screenshot,Fanart,None"});
-            syncListBackgroundOptions();
+            rows.push({settingName: "List density", setting: "Compact,Normal,Large"});
+            rows.push({settingName: "Title alignment", setting: "Left,Center,Right"});
+            rows.push({settingName: "List width", setting: "20%,30%,40%,50%,Full"});
+            // Full non ha un pannello: conserva le preferenze, nascondi le righe.
+            if (settings.ListWidth !== "Full") {
+                rows.push({settingName: "List game view", setting: "Details,Game Logo,Game Title,Hide"});
+                rows.push({settingName: "Background", setting: "Screenshot,Fanart,None"});
+                if (settings.ListBackground !== "None")
+                    rows.push({settingName: "Show scanlines", setting: "Yes,No"});
+                rows.push({settingName: "Show media", setting: "Yes,No"});
+            }
         }
-    }
-
-    // Mantiene il delegate Background durante il cambio del valore.
-    function syncListBackgroundOptions() {
-        if (settings.PlatformView !== "List") return;
-        if (gridSettingsModel.count > 5) gridSettingsModel.remove(5, gridSettingsModel.count - 5);
-        if (settings.ListBackground !== "None")
-            gridSettingsModel.append({settingName: "Show scanlines", setting: "Yes,No"});
-        gridSettingsModel.append({settingName: "Show media", setting: "Yes,No"});
+        syncOptionRows(gridSettingsModel, 1, rows);
     }
 
     function syncDetailsOptions() {
@@ -294,10 +330,21 @@ FocusScope {
     function storageKey(name, model) {
         if (name === "Show loading screen") return "Show launch loading";
         if (name === "Hide help buttons") return "Hide button help";
-        if (name === "Play audio on video thumbnail") return "Play video thumbnail audio";
+        // I controlli delle miniature Home e Grid hanno chiavi indipendenti.
+        var prefix = model === showcaseSettingsModel ? "Home" :
+            model === gridSettingsModel && settings.PlatformView === "Grid" ? "Grid" : "";
+        if (prefix !== "") {
+            if (name === "Allow video thumbnails") return prefix + " allow video thumbnails";
+            if (name === "Play audio on video thumbnail") return prefix + " play video thumbnail audio";
+            if (name === "Hide logo when thumbnail video plays") return prefix + " hide logo on video";
+        }
         // Stesso nome visibile, ma preferenze Home e Grid indipendenti.
-        if (name === "On game select" && model === showcaseSettingsModel)
-            return "Home on game select";
+        if (model === showcaseSettingsModel) {
+            if (name === "On game select") return "Home on game select";
+            if (name === "Collection type") return homeSlotPrefix;
+            if (name === "Number of games showcased") return homeSlotPrefix + " - Count";
+            if (name === "Thumbnail format") return homeSlotPrefix + " - Thumbnail";
+        }
         if (model === gameSettingsModel) {
             if (name === "Game View") return "Game details view";
             if (name === "Background") return "Game details background";
@@ -305,6 +352,15 @@ FocusScope {
             if (name === "Play audio on video background") return "Video preview audio";
         }
         if (model === gridSettingsModel) {
+            if (settings.PlatformView === "Wheel") {
+                if (name === "Background") return "Wheel background";
+                if (name === "Highlight type") return "Wheel highlight type";
+                if (name === "Show scanlines") return "Wheel show scanlines";
+                if (name === "Show media") return "Wheel show media";
+                if (name === "Play audio on video previews") return "Wheel video preview audio";
+                if (name === "Show description") return "Wheel show description";
+            }
+            if (name === "Title alignment") return "List title alignment";
             if (name === "Show media") return "List show media";
             if (name === "Background") return "List background";
             if (name === "Show scanlines") return "List show scanlines";
@@ -314,6 +370,7 @@ FocusScope {
 
     Component.onCompleted: {
         syncGeneralOptions();
+        syncHomeOptions();
         syncPlatformOptions();
         syncDetailsOptions();
         optionsInitialized = true;
@@ -560,7 +617,7 @@ FocusScope {
             PointerTarget {
                 priority: 10
                 onPointed: { settingRow.pointRow(); }
-                onClicked: { settingRow.pointRow(); settingRow.acceptSetting(); }
+                onClicked: { settingRow.pointRow(); if (!settingRow.isSlotSelector) settingRow.acceptSetting(); }
             }
             property bool selected: ListView.isCurrentItem && settingsList.activeFocus
             property var settingList: setting.split(',')
@@ -571,18 +628,37 @@ FocusScope {
             property bool isColor: settingName === "Theme color"
             property bool isController: settingName === "Help buttons style"
             property bool isPointer: settingName === "Mouse pointer"
-            property bool isSegment: !isToggle && !isColor && settingList.length <= 6
+            property bool isHomeRow: settingsList.model === showcaseSettingsModel
+            property bool isSlotSelector: isHomeRow && settingName === "Collections"
+            // Home e Platform condividono le stesse sagome dei formati thumbnail.
+            property bool isThumbnailFormat: (isHomeRow && settingName === "Thumbnail format") ||
+                (settingsList.model === gridSettingsModel && settingName === "Grid Thumbnail")
+            property bool isHomeType: isHomeRow && settingName === "Collection type"
+            property bool isSegment: !isToggle && !isColor && !isHomeType && settingList.length <= 6
             property bool editing: false
             property int draftIndex: savedIndex
-            onSelectedChanged: if (!selected) editing = false
+            onSelectedChanged: if (!selected) {
+                editing = false;
+                if (isSlotSelector && !root.homePreviewOpen) root.homePreviewSelected = false;
+            }
             onEditingChanged: {
                 if (selected) currentHelpbarModel = editing ? editHelpModel : settingsHelpModel;
             }
-            property int savedIndex: {
+            property int savedIndex: readSavedIndex()
+            readonly property int displayedIndex: isSlotSelector ? root.homeSlot - 1 : savedIndex
+            // I delegate riutilizzati devono rileggere i valori quando cambia lo slot.
+            onMemoryKeyChanged: {
+                editing = false;
+                savedIndex = readSavedIndex();
+            }
+            function readSavedIndex() {
+                if (isSlotSelector) return root.homeSlot - 1;
+                if (!settingList || !settingList.length) return 0;
                 var existing = settingList.indexOf(beta13Preference(memoryKey));
                 if (existing >= 0) return existing;
-                var previous = Number(api.memory.get(memoryKey + "Index")) || 0;
-                return Math.max(0, Math.min(previous, settingList.length - 1));
+                // Il resolver garantisce un valore valido; non usare un indice
+                // legacy appartenente a un ordine dei selettori precedente.
+                return 0;
             }
 
             function pointRow() {
@@ -606,15 +682,23 @@ FocusScope {
                 api.memory.set(memoryKey, value);
                 if (settingName === "Debug mode") debugEnabled = value === "Yes";
                 settings = readSettings();
-                if (memoryKey === "Allow video thumbnails" || memoryKey === "Hide button help" || memoryKey === "Enable mouse")
+                if (memoryKey === "Hide button help" || memoryKey === "Enable mouse")
                     root.syncGeneralOptions();
-                if (memoryKey === "Game View") root.syncPlatformOptions();
+                if (memoryKey === "Home allow video thumbnails") root.syncHomeOptions();
+                if (["Game View", "Grid allow video thumbnails", "List width", "List background",
+                     "Wheel background", "Wheel show media"].indexOf(memoryKey) >= 0)
+                    root.syncPlatformOptions();
                 if (memoryKey === "Game details background") root.syncDetailsOptions();
-                if (memoryKey === "List background") root.syncListBackgroundOptions();
             }
             // Le liste lunghe hanno una modalità esplicita di modifica.
             function acceptSetting() {
-                if (isToggle || isColor || isSegment) {
+                if (isSlotSelector) {
+                    if (root.homePreviewSelected) root.openHomePreview();
+                    else {
+                        root.toggleHomeSlot(root.homeSlot);
+                        sfxToggle.play();
+                    }
+                } else if (isToggle || isColor || isSegment) {
                     changeSetting(1);
                 } else if (editing) {
                     savedIndex = draftIndex;
@@ -674,8 +758,8 @@ FocusScope {
 
             Item {
                 id: valuePanel
-                // Soltanto la riga dei cursori riserva più spazio alle cinque anteprime.
-                width: settingRow.isPointer ? Math.min(parent.width * 0.72, vpx(520)) :
+                // Larghezza comune dei selettori: le frecce di tipo e numero giochi sono allineate.
+                width: settingRow.isPointer || settingRow.isSlotSelector ? Math.min(parent.width * 0.72, vpx(520)) :
                     Math.min(parent.width * 0.56, vpx(440))
                 height: parent.height
                 anchors.right: parent.right
@@ -755,15 +839,26 @@ FocusScope {
                     Repeater {
                         model: settingRow.isSegment ? settingRow.settingList : []
                         Rectangle {
-                            width: Math.max(1, Math.min(settingRow.settingList.length === 6 ? vpx(44) : vpx(112),
-                                (valuePanel.width - (settingRow.settingList.length - 1) * vpx(3)) / settingRow.settingList.length))
+                            width: settingRow.isSlotSelector ?
+                                Math.max(1, Math.min(vpx(45), (valuePanel.width - previewButton.width - vpx(15)) / 5)) :
+                                Math.max(1, Math.min(settingRow.settingList.length === 6 ? vpx(44) : vpx(112),
+                                    (valuePanel.width - (settingRow.settingList.length - 1) * vpx(3)) / settingRow.settingList.length))
                             height: vpx(30)
                             radius: vpx(6)
-                            color: index === settingRow.savedIndex ? theme.accent : "transparent"
+                            color: index === settingRow.displayedIndex ? theme.accent : "transparent"
                             PointerTarget {
                                 priority: 15
-                                onPointed: { settingRow.pointRow(); }
-                                onClicked: { settingRow.chooseValue(index); }
+                                onPointed: {
+                                    settingRow.pointRow();
+                                    if (settingRow.isSlotSelector) root.selectHomeSlot(index + 1);
+                                }
+                                onClicked: {
+                                    settingRow.pointRow();
+                                    if (settingRow.isSlotSelector) {
+                                        root.toggleHomeSlot(index + 1);
+                                        sfxToggle.play();
+                                    } else settingRow.chooseValue(index);
+                                }
                             }
                             Row {
                                 anchors.centerIn: parent
@@ -774,7 +869,7 @@ FocusScope {
                                     visible: settingRow.isController && parent.parent.width >= vpx(82)
                                     asynchronous: true
                                     fillMode: Image.PreserveAspectFit
-                                    tintColor: index === settingRow.savedIndex ? theme.accentText : theme.text
+                                    tintColor: index === settingRow.displayedIndex ? theme.accentText : theme.text
                                     iconSource: settingRow.isController ? "../assets/images/controller/4-" +
                                         (modelData === "Arcade" ? "arcade" : "gamepad") + ".png" : ""
                                 }
@@ -784,16 +879,85 @@ FocusScope {
                                     visible: settingRow.isPointer
                                     pointerStyle: modelData
                                 }
+                                // La spunta mostra lo stato persistente, il colore identifica lo slot consultato.
+                                Item {
+                                    visible: settingRow.isSlotSelector
+                                    width: visible ? vpx(14) : 0
+                                    height: vpx(14)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    property bool slotEnabled: settings["ShowcaseCollection" + modelData + "_Enabled"] === "Yes"
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: parent.slotEnabled
+                                        text: "✓"
+                                        color: index === settingRow.displayedIndex ? theme.accentText : theme.text
+                                        font.pixelSize: vpx(16)
+                                        font.bold: true
+                                    }
+                                }
+                                // Sagome condivise da Home e Grid, con tinta coerente al valore selezionato.
+                                Rectangle {
+                                    visible: settingRow.isThumbnailFormat
+                                    width: !visible ? 0 : modelData === "Wide" ? vpx(17) : modelData === "Square" ? vpx(12) : vpx(9)
+                                    height: modelData === "Wide" ? vpx(10) : modelData === "Square" ? vpx(12) : vpx(15)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    radius: vpx(2)
+                                    color: "transparent"
+                                    border.width: vpx(1)
+                                    border.color: index === settingRow.displayedIndex ? theme.accentText : theme.text
+                                    Rectangle {
+                                        visible: modelData === "Box Art"
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: vpx(2)
+                                        anchors.top: parent.top
+                                        anchors.bottom: parent.bottom
+                                        width: vpx(1)
+                                        color: parent.border.color
+                                    }
+                                }
                                 Text {
                                     width: Math.max(1, Math.min(implicitWidth, parent.parent.width - vpx(6) -
-                                        (settingRow.isController && parent.parent.width >= vpx(82) ? vpx(24) : settingRow.isPointer ? vpx(20) : 0)))
+                                        (settingRow.isController && parent.parent.width >= vpx(82) ? vpx(24) : settingRow.isPointer ? vpx(20) : settingRow.isThumbnailFormat ? vpx(21) : settingRow.isSlotSelector ? vpx(18) : 0)))
                                     text: modelData
-                                    color: index === settingRow.savedIndex ? theme.accentText : theme.text
+                                    color: index === settingRow.displayedIndex ? theme.accentText : theme.text
                                     font.family: subtitleFont.name
                                     font.pixelSize: vpx(15)
                                     elide: Text.ElideRight
                                     horizontalAlignment: Text.AlignHCenter
                                 }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        id: previewButton
+                        visible: settingRow.isSlotSelector
+                        width: visible ? Math.min(vpx(84), valuePanel.width * 0.32) : 0
+                        height: vpx(30)
+                        radius: vpx(6)
+                        color: root.homePreviewSelected && settingRow.selected ? theme.accent : theme.secondary
+                        border.color: theme.text
+                        border.width: Math.max(1, vpx(1))
+
+                        Text {
+                            anchors.centerIn: parent
+                            width: Math.max(1, parent.width - vpx(6))
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                            text: "Preview"
+                            color: root.homePreviewSelected && settingRow.selected ? theme.accentText : theme.text
+                            font.family: subtitleFont.name
+                            font.pixelSize: vpx(15)
+                        }
+
+                        PointerTarget {
+                            priority: 15
+                            onPointed: {
+                                settingRow.pointRow();
+                                root.homePreviewSelected = true;
+                            }
+                            onClicked: {
+                                settingRow.pointRow();
+                                root.openHomePreview();
                             }
                         }
                     }
@@ -843,10 +1007,24 @@ FocusScope {
             }
 
             Keys.onLeftPressed: { noteKeyboardInput();
-                if (editing) changeDraft(-1);
+                if (isSlotSelector && root.homePreviewSelected) {
+                    root.selectHomeSlot(5);
+                    sfxNav.play();
+                } else if (isSlotSelector && root.homeSlot > 1) {
+                    root.selectHomeSlot(root.homeSlot - 1);
+                    sfxNav.play();
+                } else if (editing) changeDraft(-1);
                 else { sfxNav.play(); pagelist.forceActiveFocus(); }
             }
-            Keys.onRightPressed: { noteKeyboardInput(); if (editing) changeDraft(1); }
+            Keys.onRightPressed: { noteKeyboardInput();
+                if (isSlotSelector) {
+                    if (!root.homePreviewSelected) {
+                        if (root.homeSlot < 5) root.selectHomeSlot(root.homeSlot + 1);
+                        else root.homePreviewSelected = true;
+                        sfxNav.play();
+                    }
+                } else if (editing) changeDraft(1);
+            }
             Keys.onUpPressed: { noteKeyboardInput(); if (editing) event.accepted = true; else event.accepted = false; }
             Keys.onDownPressed: { noteKeyboardInput(); if (editing) event.accepted = true; else event.accepted = false; }
             Keys.onPressed: { noteKeyboardInput();
@@ -876,6 +1054,13 @@ FocusScope {
         }
     }
 
+    // Finestra modale separata: nessuna riduzione della lista delle impostazioni.
+    HomeCollectionPreview {
+        id: homePreview
+        anchors.fill: parent
+        onDismissed: root.restoreHomePreviewFocus()
+    }
+
     PointerScrollBar {
         view: settingsList
         x: root.tabsLayout ? vpx(4) : settingsList.x - vpx(15)
@@ -893,7 +1078,7 @@ FocusScope {
         enabled: !root.tabsLayout && visible
     }
 
-    ScrollFade { id: contentFade; view: settingsList; selectionPadding: vpx(4) }
+    ScrollFade { id: contentFade; view: settingsList; selectionPadding: vpx(4); drawBottom: helpMargin === 0 }
 
     // Pulsanti della barra comandi
     ListModel {

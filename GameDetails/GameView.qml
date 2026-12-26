@@ -49,6 +49,26 @@ FocusScope {
     readonly property real heroOffset: content.headerItem ?
         Math.min(0, content.headerItem.y - content.contentY) : 0
 
+    // La conferma segue il contenuto realmente selezionato, non la schermata.
+    readonly property string acceptHelpLabel: !content || !content.activeFocus ? "" :
+        content.currentIndex === 0 ? (!menu || !menu.activeFocus ? "" :
+            menu.currentIndex === 0 ? "Launch" :
+            menu.currentIndex === 1 ? "Toggle favorite" :
+            menu.currentIndex === 2 ? "Back" : "") :
+        content.currentIndex === 1 ? "Select" :
+        (content.currentIndex === 2 || content.currentIndex === 3) ? "View details" : ""
+
+    function refreshHelp() {
+        // La galleria e la barra dei sistemi gestiscono la propria guida.
+        if (!root.activeFocus || galleryOpen || !acceptHelpLabel ||
+                !gameviewHelpModel || gameviewHelpModel.count < 2) return;
+        if (gameviewHelpModel.get(1).name !== acceptHelpLabel)
+            gameviewHelpModel.setProperty(1, "name", acceptHelpLabel);
+        currentHelpbarModel = gameviewHelpModel;
+    }
+
+    onAcceptHelpLabelChanged: refreshHelp()
+
     function activateContent() {
         if (galleryOpen) mediaScreen.activateContent();
         else content.forceActiveFocus();
@@ -150,7 +170,7 @@ FocusScope {
         galleryOpen = false;
         content.forceActiveFocus();
         toggleVideo(content.currentIndex === 0);
-        currentHelpbarModel = gameviewHelpModel;
+        refreshHelp();
     }
 
     onGameChanged: reset();
@@ -193,13 +213,7 @@ FocusScope {
     }
 
     // Scanline
-    Image {
-        id: scanlines
-
-        anchors.fill: parent
-        source: visible ? "../assets/images/scanlines_v3.png" : ""
-        asynchronous: true
-        opacity: 0.2
+    ScanlineOverlay {
         visible: !iamsteam && settings.GameBackground !== "None" && settings.ShowScanlines === "Yes"
     }
 
@@ -308,6 +322,19 @@ FocusScope {
         }
     }
 
+    // Nelle modalità titolo e logo il cuore segue l'ingombro dipinto.
+    // In Details il titolo informativo contiene già il cuore condiviso.
+    FavoriteHeart {
+        gameData: root.game
+        visible: !!root.game && (root.showTitle ||
+            (root.showLogo && logo.status === Image.Ready))
+        x: Math.min(root.width - width - vpx(8), root.showTitle ?
+            gametitle.x + (gametitle.width + Math.min(gametitle.width, gametitle.contentWidth)) / 2 + vpx(6) :
+            logo.x + (logo.width + logo.paintedWidth) / 2 + vpx(6))
+        y: (root.showTitle ? gametitle.y + gametitle.height / 2 :
+            logo.y + logo.height / 2) - height / 2
+    }
+
     // Schermata dei dettagli
     Item {
         id: detailsScreen
@@ -351,6 +378,7 @@ FocusScope {
 
             GameInfo {
                 id: info
+                gameData: root.game
 
                 anchors {
                     left: boxart.right; leftMargin: vpx(30)
@@ -650,12 +678,6 @@ FocusScope {
             else
                 previousScreen();
         }
-        // Filtri
-        if (api.keys.isFilters(event) && !event.isAutoRepeat) {
-            event.accepted = true;
-            sfxAccept.play();
-            if (game) game.favorite = !game.favorite;
-        }
     }
 
     // Pulsanti della barra comandi
@@ -667,10 +689,6 @@ FocusScope {
             button: "cancel"
         }
         ListElement {
-            name: "Toggle favorite"
-            button: "filters"
-        }
-        ListElement {
             name: "Launch"
             button: "accept"
         }
@@ -679,7 +697,7 @@ FocusScope {
     onActiveFocusChanged: {
         if (activeFocus) {
             if (!galleryOpen) {
-                currentHelpbarModel = gameviewHelpModel;
+                refreshHelp();
                 if (mediaScreen && content && content.currentIndex === 0) toggleVideo(true);
             }
         } else {

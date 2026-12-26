@@ -59,7 +59,7 @@ if any(x in theme for x in ('id: showcaseLoader','id: gridviewloader','id: listv
 for f in ('GridView/GridViewMenu.qml','VerticalList/SoftwareListMenu.qml'):
     if 'CollectionControls {' not in (root/f).read_text():
         errors.append((f,'controlli di collezione assenti'))
-if 'setting: "Grid,List"' not in (root/'Settings/SettingsScreen.qml').read_text():
+if 'setting: "Grid,List,Wheel"' not in (root/'Settings/SettingsScreen.qml').read_text():
     errors.append(('SettingsScreen','selettore Grid/List mancante'))
 # La schermata loading non deve diventare uno stato persistito o richiamare
 # direttamente l'emulatore: il dispatch resta nel tema e il timer è one-shot.
@@ -272,9 +272,9 @@ for source,required in [
         'BackgroundTopFade {','cover.paintedHeight','information.implicitHeight','height: hero.maxHeight')),
     (gameview,('BackgroundTopFade {','function restoreHero()','heroRestore.restart()','heroRestore.stop()')),
     (grid,('settings.GridGameAction === "Launch game"','launchGame(game)','topFadeHeight: Math.min(vpx(72), remaining)')),
-    (settingsscreen,('function syncListBackgroundOptions()','Blue,Porcelain,Amber,Outrun,Miami,Inferno,Electric',
+    (settingsscreen,('function syncPlatformOptions()','Blue,Porcelain,Amber,Outrun,Miami,Inferno,Electric',
         'Show details,Launch game','Screenshot,Fanart,None','List game view')),
-    (helpbar,('settings.GridGameAction === "Launch game"',)),
+    (helpbar,('text: name',)),
     (gallery,('icon_scroll_arrow.svg','rotation: 180','rotation: 0')),
 ]:
     if not all(x in source for x in required):
@@ -311,7 +311,7 @@ if not all(t in theme for t in ('Porcelain:', 'focusBorder:', 'titleBackground:'
         'gameOriginIdentity','function focusGamePlatformBar()')) or 'lastGame.push' in theme or 'function popLastGame' in theme:
     errors.append(('Beta 16','palette o navigazione incompleta'))
 if not all(t in settingsscreen for t in ('Play audio on video thumbnail','Hide help buttons','Show loading screen',
-        'setting: "20%,30%,40%,50%"','theme.accentText : theme.toggleOffText')):
+        'setting: "20%,30%,40%,50%,Full"','theme.accentText : theme.toggleOffText')):
     errors.append(('Beta 16','preferenze incomplete'))
 if 'settingName: "Debug mode"' in settingsscreen.split('id: advancedSettingsModel')[0]:
     errors.append(('Beta 16','Debug mode ancora in General'))
@@ -333,16 +333,33 @@ if not all(t in gridfade for t in ('holeTop','holeBottom','rightPanelStart','rig
 if not all(t in grid for t in ('function alignCurrentGame()', 'alignTimer.restart()', 'gamegrid.bottomMargin',
         'gamegrid.currentIndex === index')) or 'mainList.bottomMargin' not in home:
     errors.append(('Beta 17','allineamento al rientro incompleto'))
-# Beta 18: separazione Accent/focus mantenuta, solo Porcelain è azzurro.
+# Beta 11: separazione Accent/focus mantenuta, Porcelain rosso rubino.
 focus_colors = re.search(r'var focusColors = \{([^}]+)\}', theme).group(1)
 expected = {k: '#FFFFFF' for k in ('Blue','Amber','Outrun','Miami','Inferno','Electric')}
-expected['Porcelain'] = '#0078D4'
+expected['Porcelain'] = '#E64545'
 if dict(re.findall(r'(\w+): "(#[0-9A-F]+)"',focus_colors)) != expected or not all(t in theme for t in ('focusBorder: focusColor','titleBackground: focusColor','titleText: light ? "#FFFFFF" : "#000000"')):
     errors.append(('Beta 18','palette focus errata'))
 home_settings = settingsscreen.split('id: showcaseSettingsModel')[1].split('property var showcasePage')[0]
-rows = re.findall(r'settingName: "([^"]+)"\s+setting: "([^"]+)"', home_settings)
-if rows[-1][0] != 'On game select' or [v for k,v in rows if k.endswith(' - Thumbnail')] != ['Wide,Tall,Square']*5:
-    errors.append(('Beta 18','ordine opzioni Home errato'))
+rows = re.findall(r'settingName: "([^"]+)"\s*;?\s*setting: "([^"]+)"', home_settings)
+if [k for k,v in rows] != ['On game select','Collections'] or 'setting: "Wide,Tall,Square,Box Art"' not in home_settings:
+    errors.append(('2.1','ordine opzioni Home errato'))
+if not all(t in settingsscreen for t in ('HomeCollectionPreview {', 'property bool isHomeType:', '!isHomeType', 'homeSlotPrefix', 'syncHomeOptions')):
+    errors.append(('2.1','selettori o anteprima Home incompleti'))
+# 2.1 Beta 03: le icone dei formati sono comuni a Home e Platform.
+if not all(t in settingsscreen for t in ('property bool isThumbnailFormat:', 'isHomeRow && settingName === "Thumbnail format"', 'settingsList.model === gridSettingsModel && settingName === "Grid Thumbnail"', 'visible: settingRow.isThumbnailFormat', 'settingRow.isThumbnailFormat ? vpx(21)')) or 'isHomeFormat' in settingsscreen:
+    errors.append(('2.1 beta03','icone dei formati thumbnail non condivise'))
+home_preview = (root/'Settings/HomeCollectionPreview.qml').read_text()
+# 2.1 Beta 04: allineamento frecce e preview centrata con spazio riservato.
+value_panel = settingsscreen.split('id: valuePanel', 1)[1].split('height: parent.height', 1)[0]
+if 'settingName === "Number of games showcased"' in value_panel or 'Math.min(parent.width * 0.56, vpx(440))' not in value_panel:
+    errors.append(('2.1 beta04','larghezza separata per il selettore numero giochi'))
+if not all(t in home_preview for t in ('FocusScope {', 'text: "Home page preview"', 'function enabledCollections(preferences)', 'function visibleTileCount(', 'model: preview.collections', 'No collections enabled', 'priority: 100', 'height: Math.max(0, Math.min(preview.height - helpMargin', 'preview.closePreview()')) or not all(t in settingsscreen for t in ('id: previewButton','text: "Preview"', 'homePreviewOpen: homePreview.opened','root.openHomePreview()', 'root.restoreHomePreviewFocus()')) or 'homePreviewVisible' in settingsscreen or 'homePreviewGap' in settingsscreen or 'homePreviewModal' not in theme:
+    errors.append(('2.1 beta05','anteprima modale o isolamento puntatore incompleti'))
+
+if not all(t in settingsscreen for t in ('function toggleHomeSlot(slot)', 'function selectHomeSlot(slot)', 'root.toggleHomeSlot(index + 1)', 'root.toggleHomeSlot(root.homeSlot)', 'text: "✓"', 'displayedIndex: isSlotSelector ? root.homeSlot - 1 : savedIndex')) or 'Enable collection' in settingsscreen:
+    errors.append(('2.1 beta02','spunte o navigazione Home incomplete'))
+
+
 if '"supergrafx", "model2"' in bar or 'console.warn("[bartopOS] "' not in theme:
     errors.append(('Beta 18','tinta Model 2 o diagnostica incompleta'))
 if not all(t in bar for t in ('homeActive && cursor === -1','event.accepted = event.isAutoRepeat','name: "Menu"; button: "cancel"')):
@@ -360,8 +377,133 @@ if not all(t in highlight for t in ('OpacityMask','radius: vpx(12)','layer.enabl
 # Release 2.0: nessuna esclusione dalla tinta dei loghi di piattaforma.
 if 'tintEnabled: true' not in bar or 'indexOf(platformFilename)' in bar:
     errors.append(('2.0','tinta piattaforme non uniforme'))
-if not re.search(r'(?m)^version: 2\.0$', (root/'theme.cfg').read_text()):
-    errors.append(('2.0','versione tema errata'))
+if not re.search(r'(?m)^version: 2\.1$', (root/'theme.cfg').read_text()):
+    errors.append(('2.1','versione tema errata'))
+# 2.1 Beta 06: una sola vista Wheel, modello filtrato e un decoder.
+wheel = (root/'WheelView/WheelViewMenu.qml').read_text()
+if not all(t in theme for t in ('name: "softwarewheelscreen"', 'WheelViewMenu { focus: true }', 'settings.PlatformView === "Wheel"', 'root.state !== "softwarewheelscreen"')):
+    errors.append(('2.1 beta06','routing Wheel incompleto'))
+sequence = (root/'WheelView/WheelMediaSequence.qml').read_text()
+if not all(t in wheel for t in ('CollectionControls {', 'ListCollectionGames {', 'model: games.games', 'function restoreWheelSelection()', 'ListView.StrictlyEnforceRange', 'function toggleFavorite(index)', 'api.keys.isDetails(event)', 'Utils.wheelAssets', 'Image.PreserveAspectFit', 'WheelMediaSequence {', 'height: hasMedia ?', 'EmptyCollection {')) or 'FocusOutline {' in wheel or 'MediaPlayer {' in wheel:
+    errors.append(('2.1 beta07','Wheel media, preferiti, filtro o focus incompleti'))
+if not (wheel.index('WheelMediaSequence {') < wheel.index('id: gameHeading') < wheel.index('id: gameMetadata') < wheel.index('WheelDescription {')) or 'anchors.horizontalCenter: parent.horizontalCenter' not in wheel or 'titleY: height * 0.48' not in wheel:
+    errors.append(('2.1 beta07','informazioni e media Wheel non ordinati/centrati'))
+if not all(t in sequence for t in ('Utils.wheelMediaSequence', 'Utils.nextWheelMediaIndex', 'posterSource: ""', 'source: sequence.currentKind === "image" ? sequence.currentSource : ""', 'trackBounds: true', 'player.paintedRect', 'still.paintedWidth', 'theme.mediaBorder', 'SequentialAnimation {', 'onPlaybackFinished:', 'slideTimer.interval = entries[next].kind === "video" ? 1600 : 3000', 'currentSource = ""', 'videoRequested = false', 'failedIndices.concat')) or sequence.count('PreviewPlayer {') != 1 or sequence.count('border.color: theme.mediaBorder') != 2 or 'MediaPlayer {' in sequence:
+    errors.append(('2.1 beta07','sequenza/isolamento media o bordi incompleti'))
+if 'signal playbackFinished()' not in preview or 'if (!loop) playbackFinished();' not in preview:
+    errors.append(('2.1 beta07','segnale di fine video non isolato ai non-loop'))
+
+# 2.1 Beta 08: arco speculare, alone legato al focus e dissolvenza senza velo opaco.
+if not all(t in wheel for t in ('Utils.wheelLogoOffset', 'row.selected && wheel.activeFocus && !root.letterPickerOpen', 'createRadialGradient(1, 1, 0, 1, 1, 1)', 'settings.AnimateHighlight === "Yes"', 'duration: 900')):
+    errors.append(('2.1 beta08','arco speculare o alone focus incompleti'))
+if any(t in sequence for t in ('id: veil', 'color: theme.main')) or not all(t in sequence for t in ('opacity: 1 - sequence.mediaFade', 'opacity: player.ready ? 1 - sequence.mediaFade : 0', 'fitBoundsFromSource: true', 'visible: player.ready && bounds.width > 0 && bounds.height > 0')) or sequence.count('property: "mediaFade"') != 2:
+    errors.append(('2.1 beta08','dissolvenza o contorno video non isolati'))
+if 'property bool fitBoundsFromSource: false' not in preview or 'if (!fitBoundsFromSource && bounds' not in preview:
+    errors.append(('2.1 beta08','contorno video non opt-in'))
+# 2.1 Beta 09: geometria continua, cuore condiviso e sfondo trasparente.
+if not all(t in wheel for t in ('height / 13', 'wheel.contentY', 'Utils.wheelArcPosition', 'Utils.wheelLogoScale', 'Utils.wheelLogoOpacity', 'parent: logoArea', 'FavoriteTitle {', 'WheelBackground {')) or 'id: favoriteTarget' in wheel:
+    errors.append(('2.1 beta09','geometria Wheel/focus/hit-test incompleti'))
+heart=(root/'Global/FavoriteHeart.qml').read_text()
+heading=(root/'Global/FavoriteTitle.qml').read_text()
+gameinfo=(root/'Global/GameInfo.qml').read_text()
+wheelbg=(root/'WheelView/WheelBackground.qml').read_text()
+if not all(t in heart for t in ('theme.accent', 'heart.filled ? 1 : 0.4', 'game.favorite = !game.favorite', 'hoverable: false')) or 'FavoriteHeart {' not in heading or 'FavoriteTitle {' not in gameinfo or 'FavoriteHeart {' not in gameview or 'FavoriteTitle {' not in listpage or 'icon: favIcon' not in gameview:
+    errors.append(('2.1 beta09','cuori titolo o azioni precedenti mancanti'))
+if not all(t in wheelbg for t in ('imageOpacity: 0.15', 'Canvas.Image', 'destination-in', 'createLinearGradient(0, 0, width, 0)', 'createLinearGradient(0, 0, 0, height)', 'dimensions.status !== Image.Ready')):
+    errors.append(('2.1 beta09','sfumatura alfa a quattro lati incompleta'))
+# La sfumatura ovale usa il colore focus dinamico con alpha monotona.
+alphas=[float(a) for a in re.findall(r'gradient.addColorStop\([^,]+, Qt.rgba\(tint.r, tint.g, tint.b, tint.a \* ([0-9.]+)\)\)',wheel)]+[0]
+if alphas != [.85,.69,.34,.10,0] or 'gradient.addColorStop(1, Qt.rgba(tint.r, tint.g, tint.b, 0))' not in wheel:
+    errors.append(('2.1 beta11','alone non monotono'))
+# 2.1 Beta 10: separazione preferenze, caricamento Canvas proprietario, focus e media.
+for name in ('HomeAllowThumbVideo','HomeThumbVideoAudio','HomeHideLogo','GridAllowThumbVideo','GridThumbVideoAudio','GridHideLogo','WheelVideoPreviewAudio','WheelShowMedia','WheelHighlightType','WheelShowScanlines'):
+    if name not in theme: errors.append(('2.1 beta10','preferenza mancante',name))
+if any(t in theme+wheel+sequence+highlight for t in ('WheelShowInfo:', 'settings.WheelShowInfo', 'settings.AllowThumbVideo', 'settings.HideLogo')):
+    errors.append(('2.1 beta10','preferenze globali obsolete'))
+if home.count('homeContext: true') != 5 or 'homeContext: root.homeContext' not in horizontal or 'settings.HomeAllowThumbVideo' not in highlight or 'settings.GridAllowThumbVideo' not in highlight:
+    errors.append(('2.1 beta10','contesto Home/Grid mancante'))
+if not all(t in wheelbg for t in ('loadImage(loadedUrl)', 'unloadImage(loadedUrl)', 'onImageLoaded: requestPaint()', 'isImageLoaded(loadedUrl)', 'ctx.drawImage(loadedUrl,', 'String(dimensions.source) !== loadedUrl','ctx.globalAlpha = imageOpacity')) or 'ctx.drawImage(artwork' in wheelbg:
+    errors.append(('2.1 beta10','ciclo background non autonomo'))
+if not all(t in wheel for t in ('settings.WheelHighlightType === "Logo glow"', 'radius: 18', 'samples: 37', 'settings.WheelShowScanlines === "Yes"', 'active: settings.WheelShowMedia === "Yes"', 'Math.abs(index - wheel.currentIndex)', 'visible: text !== ""')) or 'settings.WheelVideoPreviewAudio' not in sequence or 'Utils.wheelMediaSequence(game, true)' not in sequence:
+    errors.append(('2.1 beta10','highlight, media o metadati Wheel incompleti'))
+if 'TextMetrics {' in heading or 'heading.width - heart.width - heading.gap' not in heading or 'label.contentWidth' not in heading:
+    errors.append(('2.1 beta10','titolo non usa tutto lo spazio disponibile'))
+# Beta 12: una sola texture QML, nessun ridimensionamento Canvas.
+scanlines = (root/'Global/ScanlineOverlay.qml').read_text()
+if not all(t in scanlines for t in ('Image {','anchors.fill: parent','scanlines_v3.png','fillMode: Image.Stretch','opacity: 0.2')) or 'scanlines_v3.png' in wheelbg or 'scanlineUrl' in wheelbg:
+    errors.append(('2.1 beta12','scanline non condivise o composizione Canvas residua'))
+if any(t.count('ScanlineOverlay {') != 1 for t in (wheel, gameview, listpage)):
+    errors.append(('2.1 beta12','overlay scanline mancante'))
+if not (wheel.index('WheelBackground {') < wheel.index('ScanlineOverlay {') < wheel.index('CollectionControls {') < wheel.index('id: content')) or 'HelpFade { visible: wheelBackdrop.hasBackground && helpMargin > 0 }' not in wheel:
+    errors.append(('2.1 beta12','sfondo Wheel ancora confinato al contenuto'))
+if not all(t in horizontal for t in ('function focusCurrentGame()', 'collectionList.forceActiveFocus()', 'currentIndex: (root.homeContext || focus)', 'if (root.homeContext) return;', 'index === collectionList.currentIndex && collectionList.activeFocus', 'root.homeContext && root.verticalFadeActive ? theme.focusBorder : theme.text', 'root.verticalFadeActive ? 1 : 0.2', 'z: root.homeContext && root.verticalFadeActive ? 20 : 0')) or not all(t in home for t in ('function focusSelectedRow()', 'row.focusCurrentGame()', 'if (!focusSelectedRow())')):
+    errors.append(('2.1 beta12','focus Home o titolo protetto incompleti'))
+if 'mediaBorder: focusColor' not in theme or 'filled ? favoriteColor : theme.text' not in heart or 'if (lightTheme)' in heart:
+    errors.append(('2.1 beta12','palette media/cuori non dinamica'))
+if any('color: "white"' in (root/f).read_text() for f in ('Global/DynamicGridItem.qml','Global/BoxArtGridItem.qml')) or 'border.color: theme.mediaBorder' not in (root/'Settings/HomeCollectionPreview.qml').read_text():
+    errors.append(('2.1 beta12','bianchi fissi Home/Grid residui'))
+if not all(t in wheel for t in ('readonly property color tint: theme.focusBorder', 'color: Qt.rgba(focusGlow.tint.r, focusGlow.tint.g, focusGlow.tint.b', 'readonly property color tint: focusGlow.tint', 'onTintChanged: requestPaint()')) or (root/'assets/images/wheel_focus_glow.svg').exists():
+    errors.append(('2.1 beta11','tinta focus non dinamica o asset obsoleto'))
+# 2.1 Beta 13: geometria Box Art commessa prima del popolamento, Wheel e badge.
+probe=(root/'GridView/GridSpacer.qml').read_text()
+if not all(t in probe for t in ('ready = false','committedCollection = null','Utils.boxArtProbeSources(collection)','probe.status === Image.Loading','probe.status === Image.Ready','Utils.boxArtCellRatio(ratios)','committedCollection = collection','ready = true')) or 'fakebox.paintedWidth' in grid:
+    errors.append(('2.1 beta13','geometria Box Art ancora legata a misure transitorie'))
+if not all(t in grid for t in ('fakebox.committedCollection === currentCollection','model: root.gridLayoutReady ? list.games : null','cellHeightRatio: fakebox.ratio','awaitingBoxModel','visible: root.gridLayoutReady && gamegrid.count === 0')):
+    errors.append(('2.1 beta13','model Box Art non condizionato alla geometria'))
+if 'WheelGameAction' in theme or 'settings.WheelGameAction' in wheel or 'return "Wheel on game select"' in settingsscreen or 'launchGame(selectedGame);' not in wheel:
+    errors.append(('2.1 beta13','azione Wheel non esclusivamente diretta'))
+desc=(root/'WheelView/WheelDescription.qml').read_text()
+if 'onGameChanged: resetScroll()' not in desc or 'distance > 1' not in desc or desc.count('PauseAnimation { duration: 3000 }') != 2 or 'vpx(20)' not in desc:
+    errors.append(('2.1 beta13','scroll descrizione incompleto'))
+badge=(root/'Global/ThumbnailFavorite.qml').read_text()
+for f in ('Global/DynamicGridItem.qml','Global/BoxArtGridItem.qml'):
+    if 'ThumbnailFavorite {' not in (root/f).read_text():
+        errors.append(('2.1 beta13','badge condiviso mancante',f))
+if 'accentLuminance(favoriteColor) < 0.179' not in badge or 'shortSide * 0.14' not in badge or 'interactive: false' not in badge or 'gameData: modelData' not in listpage:
+    errors.append(('2.1 beta13','badge proporzioni o palette'))
+if 'var allowed = {' not in theme or 'if (!defaults.hasOwnProperty(name)) return undefined;' not in theme:
+    errors.append(('2.1 beta13','validazione preferenze assente'))
+# 2.1 Beta 14: un solo gestore del bordo, nessun MouseArea aggiuntivo.
+edge=(root/'Global/EdgeAutoScroll.qml').read_text()
+if not all(t in edge for t in ('(bottom - top) * 0.15','0.25 + 0.75','interval: 250','interval: 16','tick(Date.now())','owner.edgeScrollStep(direction)','onOwnerChanged: cancel()','onCollectionIdentityChanged: cancel()','onNavigationContextChanged: cancel()','onPermittedChanged: if (!permitted) cancel()')):
+    errors.append(('2.1 beta14','ciclo edge scroll incompleto'))
+if theme.count('EdgeAutoScroll {') != 1 or not all(t in theme for t in ('edgeScroller.updatePosition(mouse.x, mouse.y)','!edgeScroller.engaged','edgeScroller.cancel();','!pointerBlocker.pressed','!!owner.edgeScrollAllowed','Qt.application.state === Qt.ApplicationActive')):
+    errors.append(('2.1 beta14','routing del puntatore o arresto automatico incompleto'))
+for view in (grid,listpage,wheel):
+    if not all(t in view for t in ('edgeScrollViewport:', 'edgeScrollAllowed:', 'function edgeScrollStep(direction)', 'noteVerticalNavigation(-1, event.isAutoRepeat)', 'noteVerticalNavigation(1, event.isAutoRepeat)', '!letterPickerOpen', '!pointerTransition')):
+        errors.append(('2.1 beta14','adapter vista incompleto'))
+if not all(t in home for t in ('edgeScrollViewport: mainList','edgeScrollAllowed: list1.enabled',
+        'function edgeScrollStep(direction)','mainList.moveEnabled(direction)','return focusSelectedRow()',
+        'noteVerticalNavigation(-1, event.isAutoRepeat)','noteVerticalNavigation(1, event.isAutoRepeat)')) or '(root.state === "showcasescreen" || root.state === "softwaregridscreen" ||' not in theme:
+    errors.append(('Home','scorrimento automatico ai bordi non collegato'))
+if grid.count('favoriteColor: theme.focusBorder') != 2 or 'collectionFavoriteColor: homeContext ? theme.focusBorder : theme.accent' not in horizontal or horizontal.count('favoriteColor: root.collectionFavoriteColor') != 2 or 'favoriteColor: theme.accent' not in badge or 'favoriteColor: badge.favoriteColor' not in badge or 'property color favoriteColor: theme.accent' not in heart:
+    errors.append(('2.1 beta14','colore badge Grid/Home non coerente'))
+for f in ('Global/DynamicGridItem.qml','Global/BoxArtGridItem.qml'):
+    if not all(t in (root/f).read_text() for t in ('property color favoriteColor: theme.accent','favoriteColor: root.favoriteColor')):
+        errors.append(('2.1 beta14','colore del badge non propagato',f))
+if 'property color favoriteColor: theme.accent: modelData' in (root/'Global/DynamicGridItem.qml').read_text():
+    errors.append(('2.1 beta14','binding del delegate non valido'))
+if not all(t in edge for t in ('navigationRepeatPeriod: 65','observeNavigationRepeat(sign, repeated, now)','samples.length >= 3','periodForSpeed(speed, navigationRepeatPeriod)','Math.min(period + 16')) or 'edgeScroller.observeNavigationRepeat(direction, repeated, Date.now())' not in theme:
+    errors.append(('2.1 beta15','cadenza adattiva assente'))
+# Full: preferenze mantenute, pannello non istanziato, lancio e guida diretti.
+if not all(t in settingsscreen for t in ('if (settings.ListWidth !== "Full")','"List width", "List background"','20%,30%,40%,50%,Full')) or '"List width": ["20%", "30%", "40%", "50%", "Full"]' not in theme or '"Full": 1' not in js:
+    errors.append(('List Full','preferenza o rimozione righe incompleta'))
+if not all(t in listpage for t in ('fullList: settings.ListWidth === "Full"','active: !root.fullList','sourceComponent: panelComponent','property alias actionScope: actions','property alias mediaList: media','!fullList && settings.ListShowMedia','root.fullList ? 0 : vpx(16)','if (fullList || !game || !panelActions) return;','if (!root.fullList) root.focusActions()','launchGame(selectedGame);','fullList ? "Launch" : "Select"','!root.fullList && root.galleryOpen')):
+    errors.append(('List Full','pannello, input o guida incompleti'))
+# Allineamento titoli: chiave autonoma, opzione sempre presente, solo delegate List.
+if not all(t in theme for t in ('"List title alignment": "Left"','"List title alignment": ["Left", "Center", "Right"]','ListTitleAlignment:              beta13Preference("List title alignment")')) or 'if (name === "Title alignment") return "List title alignment";' not in settingsscreen:
+    errors.append(('List alignment','preferenza o validazione mancante'))
+if not settingsscreen.index('settingName: "List density"') < settingsscreen.index('settingName: "Title alignment"') < settingsscreen.index('settingName: "List width"') < settingsscreen.index('if (settings.ListWidth !== "Full")'):
+    errors.append(('List alignment','ordine o disponibilità in Full errati'))
+if not all(t in listpage for t in ('horizontalAlignment: root.titleAlignment','settings.ListTitleAlignment === "Right" ? Text.AlignRight','settings.ListTitleAlignment === "Center" ? Text.AlignHCenter : Text.AlignLeft','reservedHeartWidth: centered && !isFavorite ? 0 : heartLane','x: row.sidePadding + (row.leftAligned ? row.heartLane : 0)','row.width - row.sidePadding - width','Math.min(rowTitle.width, rowTitle.contentWidth)','visible: row.isFavorite','interactive: false')):
+    errors.append(('List alignment','allineamento o margini preferiti incompleti'))
+# Help: etichette determinate dalla vista, non dal renderer.
+if any(t in helpbar for t in ('settings.HomeGameAction','settings.GridGameAction','name === "Select game"')) or 'text: name' not in helpbar:
+    errors.append(('Help','renderer ancora dipendente da Home/Grid'))
+if not all(t in home for t in ('settings.HomeGameAction === "Launch game" ? "Launch" : "View details"','gridviewHelpModel.setProperty(2, "name", acceptHelpLabel)')) or not all(t in grid for t in ('settings.GridGameAction === "Launch game" ? "Launch" : "View details"','titlegridviewHelpModel.setProperty(3, "name", acceptHelpLabel)')):
+    errors.append(('Help','azioni Home/Grid non isolate'))
+if 'name: "Launch game"' in wheel+listpage or 'name: "Select game"' in listpage or wheel.count('name: "Launch"; button: "accept"') != 2 or 'actionIndex === 0 ? "Launch"' not in listpage or 'onActionIndexChanged: if (panelActions && panelActions.activeFocus) refreshHelp()' not in listpage or 'panelMedia && panelMedia.activeFocus' not in listpage:
+    errors.append(('Help','etichette List/Wheel non contestuali'))
 print('Viste protette:',views)
 print('QML:',len(qmls),'componenti raggiunti:',len(seen),'import locali:',imports,'riferimenti risorse:',refs,'funzioni Utils richiamate:',len(utilrefs))
 print('Errori:',errors)

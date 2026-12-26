@@ -23,26 +23,79 @@ import "../utils.js" as Utils
 
 FocusScope {
     id: root
+    readonly property string acceptHelpLabel: settings.HomeGameAction === "Launch game" ? "Launch" : "View details"
+    onAcceptHelpLabelChanged: if (activeFocus) refreshHomeHelp()
+
+    // La viewport comincia sotto la barra sistemi, anche quando questa
+    // cambia altezza. Il gestore comune ricava da qui entrambe le zone.
+    readonly property alias edgeScrollViewport: mainList
+    readonly property bool edgeScrollAllowed: list1.enabled || list2.enabled ||
+        list3.enabled || list4.enabled || list5.enabled
+
+    // Come con il gamepad, prima entra nella raccolta corrente, poi
+    // avanza tra le sole raccolte disponibili. Ai limiti non passa alla barra.
+    function edgeScrollStep(direction) {
+        if (!edgeScrollAllowed || (direction !== -1 && direction !== 1)) return false;
+        if (!mainList.activeFocus || restoreHomeSelection) {
+            activateContent();
+            return mainList.activeFocus;
+        }
+        if (!mainList.moveEnabled(direction)) return false;
+        return focusSelectedRow();
+    }
+
+    function refreshHomeHelp() {
+        if (!gridviewHelpModel || gridviewHelpModel.count < 3) return;
+        if (gridviewHelpModel.get(2).name !== acceptHelpLabel)
+            gridviewHelpModel.setProperty(2, "name", acceptHelpLabel);
+        currentHelpbarModel = gridviewHelpModel;
+    }
 
     // Definizione delle liste personalizzate
     ListAllGames    { id: listNone;        max: 0 }
-    ListAllGames    { id: listAllGames;    max: settings.ShowcaseColumns }
-    ListFavorites   { id: listFavorites;   max: settings.ShowcaseColumns }
-    ListLastPlayed  { id: listLastPlayed;  max: settings.ShowcaseColumns }
-    ListMostPlayed  { id: listMostPlayed;  max: settings.ShowcaseColumns }
+    ListAllGames    { id: listAllGames;    max: homeMaxCount }
+    ListFavorites   { id: listFavorites;   max: homeMaxCount }
+    ListLastPlayed  { id: listLastPlayed;  max: homeMaxCount }
+    ListMostPlayed  { id: listMostPlayed;  max: homeMaxCount }
     ListRecommended { id: listRecommended; randomIndices: homeSessionIndices }
-    ListPublisher   { id: listPublisher;   max: settings.ShowcaseColumns; publisher: randoPub }
-    ListGenre       { id: listGenre;       max: settings.ShowcaseColumns; genre: randoGenre }
+    ListPublisher   { id: listPublisher;   max: homeMaxCount; publisher: randoPub }
+    ListGenre       { id: listGenre;       max: homeMaxCount; genre: randoGenre }
 
-    property var collection1: getCollection(settings.ShowcaseCollection1, settings.ShowcaseCollection1_Thumbnail)
-    property var collection2: getCollection(settings.ShowcaseCollection2, settings.ShowcaseCollection2_Thumbnail)
-    property var collection3: getCollection(settings.ShowcaseCollection3, settings.ShowcaseCollection3_Thumbnail)
-    property var collection4: getCollection(settings.ShowcaseCollection4, settings.ShowcaseCollection4_Thumbnail)
-    property var collection5: getCollection(settings.ShowcaseCollection5, settings.ShowcaseCollection5_Thumbnail)
+    HomeCollectionModel {
+        id: slot1
+        sourceList: root.sourceListFor(settings.ShowcaseCollection1)
+        limit: Number(settings.ShowcaseCollection1_Count)
+    }
+    property var collection1: getCollection(slot1, settings.ShowcaseCollection1_Thumbnail, settings.ShowcaseCollection1_Enabled === "Yes")
+    HomeCollectionModel {
+        id: slot2
+        sourceList: root.sourceListFor(settings.ShowcaseCollection2)
+        limit: Number(settings.ShowcaseCollection2_Count)
+    }
+    property var collection2: getCollection(slot2, settings.ShowcaseCollection2_Thumbnail, settings.ShowcaseCollection2_Enabled === "Yes")
+    HomeCollectionModel {
+        id: slot3
+        sourceList: root.sourceListFor(settings.ShowcaseCollection3)
+        limit: Number(settings.ShowcaseCollection3_Count)
+    }
+    property var collection3: getCollection(slot3, settings.ShowcaseCollection3_Thumbnail, settings.ShowcaseCollection3_Enabled === "Yes")
+    HomeCollectionModel {
+        id: slot4
+        sourceList: root.sourceListFor(settings.ShowcaseCollection4)
+        limit: Number(settings.ShowcaseCollection4_Count)
+    }
+    property var collection4: getCollection(slot4, settings.ShowcaseCollection4_Thumbnail, settings.ShowcaseCollection4_Enabled === "Yes")
+    HomeCollectionModel {
+        id: slot5
+        sourceList: root.sourceListFor(settings.ShowcaseCollection5)
+        limit: Number(settings.ShowcaseCollection5_Count)
+    }
+    property var collection5: getCollection(slot5, settings.ShowcaseCollection5_Thumbnail, settings.ShowcaseCollection5_Enabled === "Yes")
 
-    function getCollection(collectionName, collectionThumbnail) {
+    function getCollection(model, collectionThumbnail, enabled) {
         var collection = {
-            enabled: true,
+            enabled: enabled,
+            boxArt: collectionThumbnail === "Box Art",
         };
 
         var width = root.width - globalMargin * 2;
@@ -51,6 +104,10 @@ FocusScope {
             case "Square":
                 collection.itemWidth = (width / 6.0);
                 collection.itemHeight = collection.itemWidth;
+                break;
+            case "Box Art":
+                collection.itemWidth = (width / 6.0);
+                collection.itemHeight = collection.itemWidth / settings.TallRatio;
                 break;
             case "Tall":
                 collection.itemWidth = (width / 8.0);
@@ -66,38 +123,23 @@ FocusScope {
 
         collection.height = collection.itemHeight + vpx(settings.HideHomeTitles === "Yes" ? 20 : 40) + globalMargin + mouseScrollSpace
 
-        switch (collectionName) {
-            case "Favorites":
-                collection.collectionModel = listFavorites;
-                break;
-            case "Recently Played":
-                collection.collectionModel = listLastPlayed;
-                break;
-            case "Most Played":
-                collection.collectionModel = listMostPlayed;
-                break;
-            case "Recommended":
-                collection.collectionModel = listRecommended;
-                break;
-            case "Top by Publisher":
-                collection.collectionModel = listPublisher;
-                break;
-            case "Top by Genre":
-                collection.collectionModel = listGenre;
-                break;
-            case "None":
-                collection.enabled = false;
-                collection.height = 0;
-
-                collection.collectionModel = listNone;
-                break;
-            default:
-                collection.collectionModel = listAllGames;
-                break;
-        }
-
-        collection.title = collection.collectionModel.collection.name;
+        collection.collectionModel = model;
+        collection.title = model.collection.name;
         return collection;
+    }
+
+    // Un proxy per slot permette anche due raccolte dello stesso tipo con limiti diversi.
+    function sourceListFor(collectionName) {
+        switch (collectionName) {
+            case "Favorites": return listFavorites;
+            case "Recently Played": return listLastPlayed;
+            case "Most Played": return listMostPlayed;
+            case "Recommended": return listRecommended;
+            case "Top by Publisher": return listPublisher;
+            case "Top by Genre": return listGenre;
+            case "None": return listNone;
+            default: return listAllGames;
+        }
     }
 
     property string randoPub: homeSession ? homeSession.publisher : ""
@@ -118,6 +160,7 @@ FocusScope {
         id: mainModel
 
         HorizontalCollection {
+            homeContext: true
             id: list1
             property bool selected: ListView.isCurrentItem
             property var currentList: list1
@@ -127,6 +170,7 @@ FocusScope {
             visible: enabled
             height: enabled ? collection.height : 0
 
+            boxArt: collection.boxArt
             itemWidth: collection.itemWidth
             itemHeight: collection.itemHeight
             showInactiveTitles: settings.HideHomeTitles !== "Yes"
@@ -153,6 +197,7 @@ FocusScope {
         }
 
         HorizontalCollection {
+            homeContext: true
             id: list2
             property bool selected: ListView.isCurrentItem
             property var currentList: list2
@@ -162,6 +207,7 @@ FocusScope {
             visible: enabled
             height: enabled ? collection.height : 0
 
+            boxArt: collection.boxArt
             itemWidth: collection.itemWidth
             itemHeight: collection.itemHeight
             showInactiveTitles: settings.HideHomeTitles !== "Yes"
@@ -188,6 +234,7 @@ FocusScope {
         }
 
         HorizontalCollection {
+            homeContext: true
             id: list3
             property bool selected: ListView.isCurrentItem
             property var currentList: list3
@@ -197,6 +244,7 @@ FocusScope {
             visible: enabled
             height: enabled ? collection.height : 0
 
+            boxArt: collection.boxArt
             itemWidth: collection.itemWidth
             itemHeight: collection.itemHeight
             showInactiveTitles: settings.HideHomeTitles !== "Yes"
@@ -223,6 +271,7 @@ FocusScope {
         }
 
         HorizontalCollection {
+            homeContext: true
             id: list4
             property bool selected: ListView.isCurrentItem
             property var currentList: list4
@@ -232,6 +281,7 @@ FocusScope {
             visible: enabled
             height: enabled ? collection.height : 0
 
+            boxArt: collection.boxArt
             itemWidth: collection.itemWidth
             itemHeight: collection.itemHeight
             showInactiveTitles: settings.HideHomeTitles !== "Yes"
@@ -258,6 +308,7 @@ FocusScope {
         }
 
         HorizontalCollection {
+            homeContext: true
             id: list5
             property bool selected: ListView.isCurrentItem
             property var currentList: list5
@@ -267,6 +318,7 @@ FocusScope {
             visible: enabled
             height: enabled ? collection.height : 0
 
+            boxArt: collection.boxArt
             itemWidth: collection.itemWidth
             itemHeight: collection.itemHeight
             showInactiveTitles: settings.HideHomeTitles !== "Yes"
@@ -307,7 +359,7 @@ FocusScope {
             hoverable: false
             clickable: false
             wheelable: true
-            onScrolled: { mainList.forceActiveFocus(); mainList.moveEnabled(direction); }
+            onScrolled: { mainList.moveEnabled(direction); root.focusSelectedRow(); }
         }
 
         anchors.fill: parent
@@ -338,12 +390,25 @@ FocusScope {
             return false;
         }
 
-        Keys.onUpPressed: { noteKeyboardInput();
+        Keys.onUpPressed: { noteVerticalNavigation(-1, event.isAutoRepeat);
             sfxNav.play();
             if (!moveEnabled(-1)) focusPlatformBar();
+            else root.focusSelectedRow();
         }
-        Keys.onDownPressed: { noteKeyboardInput(); sfxNav.play(); moveEnabled(1); }
+        Keys.onDownPressed: { noteVerticalNavigation(1, event.isAutoRepeat); sfxNav.play(); if (moveEnabled(1)) root.focusSelectedRow(); }
 
+    }
+
+    // La Home rimane navigabile anche quando tutti gli slot sono vuoti o disattivati.
+    Text {
+        anchors.centerIn: parent
+        visible: !list1.enabled && !list2.enabled && !list3.enabled && !list4.enabled && !list5.enabled
+        text: !collection1.enabled && !collection2.enabled && !collection3.enabled &&
+            !collection4.enabled && !collection5.enabled ? "No Home collections enabled" : "No games available"
+        color: theme.text
+        font.family: subtitleFont.name
+        font.pixelSize: vpx(24)
+        opacity: 0.55
     }
 
     PointerScrollBar {
@@ -396,18 +461,31 @@ FocusScope {
                  " height=" + mainList.height + " reserve=" + mainList.bottomMargin);
     }
 
+    // L'indice della riga e il suo focus orizzontale sono sincronizzati
+    // esplicitamente; non ci si affida alla catena di focus implicita.
+    function focusSelectedRow() {
+        var row = mainList.currentIndex >= 0 && mainList.currentIndex < mainModel.count ?
+            mainModel.get(mainList.currentIndex) : null;
+        return !!row && row.enabled && row.focusCurrentGame();
+    }
+
     // Al ritorno da qualsiasi schermata (anche Settings), verifica sempre
     // la geometria corrente: l'identità selezionata può essere già corretta.
     function activateContent() {
         restoreLaunchedHomeGame();
-        if (!(mainList.currentItem && mainList.currentItem.enabled)) {
+        var row = mainList.currentIndex >= 0 && mainList.currentIndex < mainModel.count ?
+            mainModel.get(mainList.currentIndex) : null;
+        if (!row || !row.enabled) {
             mainList.currentIndex = -1;
             if (!mainList.moveEnabled(1)) {
                 focusPlatformBar();
                 return;
             }
         }
-        mainList.forceActiveFocus();
+        if (!focusSelectedRow()) {
+            focusPlatformBar();
+            return;
+        }
         positionRestoredHomeGame();
         if (mainList.currentItem) {
             homeRestore.rowIndex = mainList.currentIndex;
@@ -467,14 +545,11 @@ FocusScope {
             button: "filters"
         }
         ListElement {
-            name: "Select game"
+            name: "View details"
             button: "accept"
         }
     }
 
-    onActiveFocusChanged: {
-        if (activeFocus)
-            currentHelpbarModel = gridviewHelpModel;
-    }
+    onActiveFocusChanged: if (activeFocus) refreshHomeHelp()
 
 }
