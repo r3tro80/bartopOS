@@ -96,6 +96,12 @@ The changelog, audit and testing guide record the final 2.1 release and retain t
 - [Technical audit (Italian)](AUDIT.md)
 - [Testing guide (Italian)](TESTING.md)
 
+## Support my work
+
+If you enjoy bartopOS, consider supporting its development. Every contribution is appreciated and helps me keep this project free and open source.
+
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/r3tro80)
+
 ## Credits and license
 
 bartopOS is maintained by fastpop72 and is based on gameOS v1.12 by Seth Powell.
